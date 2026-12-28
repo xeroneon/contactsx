@@ -7,9 +7,12 @@ switch off Google Contacts entirely: the live instance starts by importing the
 real Google account (People API export, 192 contacts, labels, stars) and then
 becomes the source of truth.
 
-Status: **M1 + M2 in progress** (M0 foundations done) — live at
-`https://contacts.xeroneon.dev` on Egghead (`192.168.1.108`), Android APK on
-Forgejo `xeroneon/contactsx-releases`.
+Status: **M0 + M1 + M2 complete (2026-12-28)** — live at
+`https://contacts.xeroneon.dev` on Egghead (`192.168.1.108`), Android v1.0.0 on
+Forgejo `xeroneon/contactsx-releases`. Live data: 192 Google contacts imported
+with 7 starred, 48 photos and 2 labels; web app verified in a real browser
+(list, search, filters, detail, create/edit/delete, labels, import and
+duplicates dialogs); Android v1.0.0 signed release verified anonymously.
 
 Repo: Forgejo `xeroneon/contactsx` (+ public GitHub mirror, AGPL-3.0).
 

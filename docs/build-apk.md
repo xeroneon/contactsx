@@ -6,9 +6,18 @@ minSdk 26, compile/target 36). Public APK channel: Forgejo
 `https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
 regex `[.]apk`, version by release tag name).
 
-Latest: **v1.0.0** (`android-v1.0.0`) — first release: login with server URL,
-grouped contact list with avatars/photos, search, All/Starred/label filters,
-detail, create/edit/delete, star toggle, offline cache, light/dark/system theme.
+Latest: **v1.0.0** (`android-v1.0.0`, Forgejo release id 220, asset id 198) —
+first release: login with server URL, grouped contact list with avatars/photos,
+search, All/Starred/label filters, detail, create/edit/delete, star toggle,
+offline cache, light/dark/system theme. Asset `contactsx-native-v1.0.0.apk`
+**7,915,154 bytes**, SHA-256
+`7d1df63275cc32a25d71721d8eab1f8e856501b71dd06c7d531b54689ce89e62`,
+versionCode 10000, 7 JVM tests, release cert SHA-256
+`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`
+(CN=ContactsX, OU=ContactsX, O=Xeroneon). Built from clean worktree
+`~/contactsx-v1.0.0-wk` at commit `292c1de`. Obtainium source
+`https://git.xeroneon.dev/xeroneon/contactsx-releases` (Forgejo, regex
+`[.]apk`, version by tag name).
 
 ## Signing setup (already done — back these up)
 

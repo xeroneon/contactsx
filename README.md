@@ -34,6 +34,14 @@ See [docs/PLAN.md](docs/PLAN.md) for the parity table, data model and milestones
 [docs/DEPLOY.md](docs/DEPLOY.md) for the live deployment and
 [docs/build-apk.md](docs/build-apk.md) for Android releases.
 
+## Android
+
+Native Kotlin/Compose app in `apps/android`. Signed releases are published to
+Forgejo `xeroneon/contactsx-releases` (Obtainium: source Forgejo,
+`https://git.xeroneon.dev/xeroneon/contactsx-releases`, regex `[.]apk`, version
+by tag name). The latest APK is `contactsx-native-v1.0.0.apk` on release
+`android-v1.0.0`; see [docs/build-apk.md](docs/build-apk.md) for build details.
+
 ## Development
 
 ```bash
