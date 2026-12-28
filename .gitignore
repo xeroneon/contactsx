@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.output/
+.turbo/
+.data/
+/data/
+*.log
+.DS_Store
+
+# Android build output / local config
+apps/android/.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/android/local.properties
+apps/android/.kotlin/
+apps/android/app/src/main/assets/capacitor.config.json

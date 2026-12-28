@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "data": {
+    "contacts": [
+      {
+        "id": "c_fixture_1",
+        "displayName": "Ada Lovelace",
+        "givenName": "Ada",
+        "familyName": "Lovelace",
+        "company": "Analytical Engines",
+        "primaryEmail": "ada@example.org",
+        "primaryPhone": "+1 555 0100",
+        "starred": true,
+        "hasPhoto": false,
+        "photoUpdatedAt": null,
+        "labels": [{ "id": "l1", "name": "ICE", "color": "#14b8a6" }],
+        "updatedAt": "2026-12-28T12:00:00.000Z"
+      }
+    ],
+    "total": 1,
+    "labels": [{ "id": "l1", "name": "ICE", "color": "#14b8a6", "contactCount": 1 }]
+  }
+}

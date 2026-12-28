@@ -1,0 +1,108 @@
+import type {
+  AuthData,
+  Contact,
+  ContactSummary,
+  Label,
+  MeData,
+} from '@contactsx/contract'
+import type {
+  FullContact,
+  LabelWithCount,
+  Session,
+  User,
+} from '@contactsx/db'
+
+export function iso(ms: number): string {
+  return new Date(ms).toISOString()
+}
+
+export function serializeUser(user: User) {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role,
+    createdAt: iso(user.createdAt),
+  }
+}
+
+export function serializeSession(session: Session) {
+  return {
+    id: session.id,
+    kind: session.kind,
+    deviceName: session.deviceName,
+    createdAt: iso(session.createdAt),
+    lastUsedAt: iso(session.lastUsedAt),
+    expiresAt: iso(session.expiresAt),
+  }
+}
+
+export function authData(user: User, session: Session, token?: string): AuthData {
+  return {
+    user: serializeUser(user),
+    session: serializeSession(session),
+    ...(token ? { token } : {}),
+  }
+}
+
+export function meData(user: User, session: Session): MeData {
+  return { user: serializeUser(user), session: serializeSession(session) }
+}
+
+export function serializeLabel(label: LabelWithCount): Label {
+  return {
+    id: label.id,
+    name: label.name,
+    color: label.color,
+    contactCount: label.contactCount,
+  }
+}
+
+export function serializeContact(c: FullContact): Contact {
+  return {
+    id: c.id,
+    displayName: c.displayName,
+    prefix: c.prefix,
+    givenName: c.givenName,
+    middleName: c.middleName,
+    familyName: c.familyName,
+    suffix: c.suffix,
+    nickname: c.nickname,
+    company: c.company,
+    jobTitle: c.jobTitle,
+    department: c.department,
+    notes: c.notes,
+    birthday: c.birthday,
+    anniversary: c.anniversary,
+    starred: c.starred,
+    hasPhoto: c.hasPhoto,
+    photoUpdatedAt: c.photoUpdatedAt == null ? null : iso(c.photoUpdatedAt),
+    emails: c.emails,
+    phones: c.phones,
+    addresses: c.addresses,
+    urls: c.urls,
+    relations: c.relations,
+    labels: c.labels,
+    createdAt: iso(c.createdAt),
+    updatedAt: iso(c.updatedAt),
+  }
+}
+
+export function serializeSummary(c: FullContact): ContactSummary {
+  const primaryEmail = c.emails.find((e) => e.primary)?.value ?? c.emails[0]?.value ?? ''
+  const primaryPhone = c.phones.find((p) => p.primary)?.value ?? c.phones[0]?.value ?? ''
+  return {
+    id: c.id,
+    displayName: c.displayName,
+    givenName: c.givenName,
+    familyName: c.familyName,
+    company: c.company,
+    primaryEmail,
+    primaryPhone,
+    starred: c.starred,
+    hasPhoto: c.hasPhoto,
+    photoUpdatedAt: c.photoUpdatedAt == null ? null : iso(c.photoUpdatedAt),
+    labels: c.labels,
+    updatedAt: iso(c.updatedAt),
+  }
+}

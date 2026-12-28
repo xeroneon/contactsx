@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="plate" x1="46.08" y1="30.72" x2="465.92" y2="496.64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5EEAD4"/>
+      <stop offset=".55" stop-color="#14B8A6"/>
+      <stop offset="1" stop-color="#0D9488"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="512" height="512" rx="144" fill="url(#plate)"/>
+  <rect x="9.6" y="9.6" width="492.8" height="492.8" rx="134.4" stroke="rgba(255,255,255,0.28)" stroke-width="19.2"/>
+  <path d="M 175.41,180.15 H 336.59 A 33.19,33.19 0 0 1 369.78,213.33 V 298.67 A 33.19,33.19 0 0 1 336.59,331.85 H 175.41 A 33.19,33.19 0 0 1 142.22,298.67 V 213.33 A 33.19,33.19 0 0 1 175.41,180.15 Z" stroke="#FFFFFF" stroke-width="18.96" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M 175.41,234.67 A 21.33,21.33 0 1 0 218.07,234.67 A 21.33,21.33 0 1 0 175.41,234.67 Z" stroke="#FFFFFF" stroke-width="18.96" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M 161.19,303.41 V 293.93 A 26.07,26.07 0 0 1 187.26,267.85 H 206.22 A 26.07,26.07 0 0 1 232.3,293.93 V 303.41" stroke="#FFFFFF" stroke-width="18.96" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M 256,225.19 L 341.33,225.19" stroke="#FFFFFF" stroke-width="18.96" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M 256,267.85 L 312.89,267.85" stroke="#FFFFFF" stroke-width="18.96" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

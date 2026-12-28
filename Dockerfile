@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+# Single image for both Node processes: the API (`node apps/api/dist/index.js`)
+# and the web SSR server (`srvx`). docker/entrypoint.sh runs both plus the
+# same-origin splitter on :3310.
+
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
+RUN npm install -g pnpm@9.15.9
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
+COPY packages ./packages
+COPY apps/api ./apps/api
+COPY apps/web ./apps/web
+RUN pnpm install --frozen-lockfile
+RUN pnpm build
+
+FROM node:24-bookworm-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production
+RUN npm install -g pnpm@9.15.9
+COPY --from=build /app ./
+COPY docker ./docker
+EXPOSE 3310 3311
+CMD ["sh", "/app/docker/entrypoint.sh"]

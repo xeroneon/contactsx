@@ -1,0 +1,132 @@
+import type {
+  Contact,
+  ContactInput,
+  ContactSummary,
+  ContactsListData,
+  DuplicateGroup,
+  ImportResult,
+  Label,
+  MeData,
+} from '@contactsx/contract'
+
+export class ApiError extends Error {
+  code: string
+  status: number
+  constructor(message: string, code: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.code = code
+    this.status = status
+  }
+}
+
+type ApiEnvelope<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: { code: string; message: string; details?: Record<string, unknown> } }
+
+/** Same-origin `/api/v1` call with the HttpOnly session cookie. */
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  headers.set('Accept', 'application/json')
+  if (init.body !== undefined && !(init.body instanceof Blob) && !(init.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json')
+  }
+  const response = await fetch(path, { credentials: 'include', ...init, headers })
+  let envelope: ApiEnvelope<T> | null = null
+  try {
+    envelope = (await response.json()) as ApiEnvelope<T>
+  } catch {
+    envelope = null
+  }
+  if (!response.ok || !envelope || !envelope.ok) {
+    const error = envelope && !envelope.ok ? envelope.error : undefined
+    throw new ApiError(
+      error?.message ?? `Request failed (${response.status})`,
+      error?.code ?? 'http_error',
+      response.status,
+    )
+  }
+  return envelope.data
+}
+
+export const apiMe = () => apiRequest<MeData>('/api/v1/auth/me')
+export const apiLogin = (input: { email: string; password: string }) =>
+  apiRequest<unknown>('/api/v1/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ ...input, client: 'browser' }),
+  })
+export const apiSignup = (input: { email: string; password: string; displayName?: string }) =>
+  apiRequest<unknown>('/api/v1/auth/signup', {
+    method: 'POST',
+    body: JSON.stringify({ ...input, client: 'browser' }),
+  })
+export const apiLogout = () => apiRequest<{ revoked: boolean }>('/api/v1/auth/logout', { method: 'POST' })
+
+export const apiContacts = (opts: { q?: string; labelId?: string; starred?: boolean }) => {
+  const params = new URLSearchParams()
+  if (opts.q) params.set('q', opts.q)
+  if (opts.labelId) params.set('labelId', opts.labelId)
+  if (opts.starred) params.set('starred', '1')
+  const qs = params.toString()
+  return apiRequest<ContactsListData>(`/api/v1/contacts${qs ? `?${qs}` : ''}`)
+}
+export const apiContact = (id: string) =>
+  apiRequest<{ contact: Contact }>(`/api/v1/contacts/${encodeURIComponent(id)}`)
+export const apiCreateContact = (input: ContactInput) =>
+  apiRequest<{ contact: Contact }>('/api/v1/contacts', { method: 'POST', body: JSON.stringify(input) })
+export const apiUpdateContact = (id: string, input: ContactInput) =>
+  apiRequest<{ contact: Contact }>(`/api/v1/contacts/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  })
+export const apiDeleteContact = (id: string) =>
+  apiRequest<{ deleted: boolean }>(`/api/v1/contacts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const apiStarContact = (id: string, starred: boolean) =>
+  apiRequest<{ contact: Contact }>(`/api/v1/contacts/${encodeURIComponent(id)}/star`, {
+    method: 'PATCH',
+    body: JSON.stringify({ starred }),
+  })
+export const apiUploadPhoto = (id: string, file: File) =>
+  apiRequest<{ hasPhoto: boolean; photoUpdatedAt: string | null }>(
+    `/api/v1/contacts/${encodeURIComponent(id)}/photo`,
+    { method: 'PUT', body: file, headers: { 'Content-Type': file.type || 'image/jpeg' } },
+  )
+export const apiDeletePhoto = (id: string) =>
+  apiRequest<{ hasPhoto: boolean; photoUpdatedAt: string | null }>(
+    `/api/v1/contacts/${encodeURIComponent(id)}/photo`,
+    { method: 'DELETE' },
+  )
+
+export const apiCreateLabel = (name: string, color?: string) =>
+  apiRequest<{ label: Label }>('/api/v1/labels', {
+    method: 'POST',
+    body: JSON.stringify({ name, ...(color ? { color } : {}) }),
+  })
+export const apiUpdateLabel = (id: string, patch: { name?: string; color?: string }) =>
+  apiRequest<{ label: Label }>(`/api/v1/labels/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  })
+export const apiDeleteLabel = (id: string) =>
+  apiRequest<{ deleted: boolean }>(`/api/v1/labels/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
+export const apiDuplicates = () => apiRequest<{ groups: DuplicateGroup[] }>('/api/v1/duplicates')
+export const apiMerge = (primaryId: string, mergeIds: string[]) =>
+  apiRequest<{ contact: Contact }>('/api/v1/contacts/merge', {
+    method: 'POST',
+    body: JSON.stringify({ primaryId, mergeIds }),
+  })
+export const apiImport = (format: 'google_csv' | 'vcard', data: string) =>
+  apiRequest<ImportResult>('/api/v1/import', { method: 'POST', body: JSON.stringify({ format, data }) })
+
+export async function apiExport(format: 'google_csv' | 'vcard'): Promise<Blob> {
+  const response = await fetch(`/api/v1/export?format=${format}`, { credentials: 'include' })
+  if (!response.ok) throw new ApiError(`Export failed (${response.status})`, 'http_error', response.status)
+  return response.blob()
+}
+
+export function photoUrl(id: string, updatedAt: string | null): string {
+  return `/api/v1/contacts/${encodeURIComponent(id)}/photo?t=${encodeURIComponent(updatedAt ?? '0')}`
+}
+
+export type { Contact, ContactInput, ContactSummary, Label, DuplicateGroup, ImportResult }

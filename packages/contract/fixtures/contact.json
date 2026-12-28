@@ -1,0 +1,42 @@
+{
+  "id": "c_fixture_1",
+  "displayName": "Ada Lovelace",
+  "prefix": "Dr.",
+  "givenName": "Ada",
+  "middleName": "Augusta",
+  "familyName": "Lovelace",
+  "suffix": "",
+  "nickname": "Ada",
+  "company": "Analytical Engines",
+  "jobTitle": "Mathematician",
+  "department": "Research",
+  "notes": "First programmer.",
+  "birthday": "1815-12-10",
+  "anniversary": "",
+  "starred": true,
+  "hasPhoto": false,
+  "photoUpdatedAt": null,
+  "emails": [
+    { "id": "e1", "label": "work", "value": "ada@example.org", "primary": true }
+  ],
+  "phones": [
+    { "id": "p1", "label": "mobile", "value": "+1 555 0100", "primary": true }
+  ],
+  "addresses": [
+    {
+      "id": "a1",
+      "label": "home",
+      "street": "1 Engine Row",
+      "city": "London",
+      "region": "",
+      "postalCode": "SW1",
+      "country": "UK",
+      "primary": true
+    }
+  ],
+  "urls": [{ "id": "u1", "label": "website", "value": "https://example.org" }],
+  "relations": [{ "id": "r1", "label": "friend", "name": "Charles Babbage" }],
+  "labels": [{ "id": "l1", "name": "ICE", "color": "#14b8a6" }],
+  "createdAt": "2026-12-28T12:00:00.000Z",
+  "updatedAt": "2026-12-28T12:00:00.000Z"
+}

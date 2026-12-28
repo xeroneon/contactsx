@@ -1,0 +1,32 @@
+# One-origin ContactsX stack: the single container runs API + web + the
+# same-origin splitter (see docker/entrypoint.sh). This compose file is for
+# self-hosters; point your reverse proxy / tunnel at port 3310.
+services:
+  contactsx:
+    build: .
+    image: contactsx:local
+    restart: unless-stopped
+    environment:
+      CONTACTSX_DATA_DIR: /data
+      CONTACTSX_HOST: 0.0.0.0
+      CONTACTSX_PORT: "3311"
+      CONTACTSX_PUBLIC_URL: ${CONTACTSX_PUBLIC_URL:-http://localhost:3310}
+      CONTACTSX_ALLOW_SIGNUP: ${CONTACTSX_ALLOW_SIGNUP:-true}
+      CONTACTSX_SESSION_TTL_DAYS: ${CONTACTSX_SESSION_TTL_DAYS:-30}
+      CONTACTSX_LOG_LEVEL: ${CONTACTSX_LOG_LEVEL:-info}
+    volumes:
+      - ./data:/data
+    ports:
+      - "${CONTACTSX_HTTP_PORT:-3310}:3310"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3311/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s

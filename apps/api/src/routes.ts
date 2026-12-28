@@ -1,0 +1,647 @@
+import {
+  ERROR_CODES,
+  contactInputSchema,
+  exportFormatSchema,
+  importRequestSchema,
+  labelInputSchema,
+  labelUpdateSchema,
+  loginRequestSchema,
+  mergeRequestSchema,
+  signupRequestSchema,
+  starRequestSchema,
+  type ContactInput,
+} from '@contactsx/contract'
+import {
+  deriveDisplayName,
+  displayNameFromEmail,
+  hashPassword,
+  hashToken,
+  isValidEmail,
+  mergeParsedContacts,
+  newId,
+  newSessionToken,
+  normalizeEmail,
+  normalizePhoneDigits,
+  parseGoogleCsv,
+  parseVcards,
+  sortKeyOf,
+  toGoogleCsv,
+  toVcards,
+  validateDisplayName,
+  validatePassword,
+  verifyPassword,
+  type ParsedContact,
+} from '@contactsx/core'
+import {
+  createContact,
+  createLabel,
+  createSession,
+  createUser,
+  deleteContact,
+  deleteContactPhoto,
+  deleteLabel,
+  ensureLabelByName,
+  countUsers,
+  findLabelById,
+  findUserByEmail,
+  getContactById,
+  getContactPhoto,
+  listContactsForUser,
+  listLabelsForUser,
+  revokeSession,
+  setContactPhoto,
+  setContactStarred,
+  toParsedContact,
+  updateContact,
+  updateLabel,
+  type ContactWrite,
+  type Db,
+  type FullContact,
+  type User,
+} from '@contactsx/db'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { fail, requireAuth, resolveAuth, serializeSessionCookie, SESSION_COOKIE, type AuthContext } from './auth.ts'
+import { parseBody } from './body.ts'
+import { cookieShouldBeSecure, type ApiConfig } from './config.ts'
+import {
+  authData,
+  iso,
+  meData,
+  serializeContact,
+  serializeLabel,
+  serializeSummary,
+} from './serialize.ts'
+
+const DUMMY_PASSWORD_HASH = hashPassword('contactsx-timing-equalizer-not-a-real-password')
+
+export type RouteDeps = { config: ApiConfig; db: Db; now: () => number }
+
+function toWrite(input: ContactInput, existing?: FullContact): ContactWrite {
+  const text = (v: string | null | undefined) => (v ?? '').trim()
+  const base: ContactWrite = {
+    prefix: text(input.prefix),
+    givenName: text(input.givenName),
+    middleName: text(input.middleName),
+    familyName: text(input.familyName),
+    suffix: text(input.suffix),
+    displayName: text(input.displayName),
+    nickname: text(input.nickname),
+    company: text(input.company),
+    jobTitle: text(input.jobTitle),
+    department: text(input.department),
+    notes: text(input.notes),
+    birthday: text(input.birthday),
+    anniversary: text(input.anniversary),
+    starred: input.starred ?? existing?.starred ?? false,
+    emails: (input.emails ?? []).map((e) => ({
+      label: text(e.label) || 'other',
+      value: text(e.value),
+      primary: e.primary ?? false,
+    })),
+    phones: (input.phones ?? []).map((p) => ({
+      label: text(p.label) || 'other',
+      value: text(p.value),
+      primary: p.primary ?? false,
+    })),
+    addresses: (input.addresses ?? []).map((a) => ({
+      label: text(a.label) || 'other',
+      street: text(a.street),
+      city: text(a.city),
+      region: text(a.region),
+      postalCode: text(a.postalCode),
+      country: text(a.country),
+      primary: a.primary ?? false,
+    })),
+    urls: (input.urls ?? []).map((u) => ({
+      label: text(u.label) || 'website',
+      value: text(u.value),
+    })),
+    relations: (input.relations ?? []).map((r) => ({
+      label: text(r.label) || 'relation',
+      name: text(r.name),
+    })),
+    labelIds: input.labelIds ?? existing?.labels.map((l) => l.id) ?? [],
+  }
+  if (!base.emails.some((e) => e.primary) && base.emails.length > 0) base.emails[0]!.primary = true
+  if (!base.phones.some((p) => p.primary) && base.phones.length > 0) base.phones[0]!.primary = true
+  if (!base.addresses.some((a) => a.primary) && base.addresses.length > 0) {
+    base.addresses[0]!.primary = true
+  }
+  if (!base.displayName) {
+    base.displayName = deriveDisplayName(base)
+  }
+  return base
+}
+
+function parsedToWrite(parsed: ParsedContact, labelIds: string[]): ContactWrite {
+  const text = (v: string | undefined) => (v ?? '').trim()
+  return {
+    prefix: text(parsed.prefix),
+    givenName: text(parsed.givenName),
+    middleName: text(parsed.middleName),
+    familyName: text(parsed.familyName),
+    suffix: text(parsed.suffix),
+    displayName: text(parsed.displayName) || deriveDisplayName(parsed),
+    nickname: text(parsed.nickname),
+    company: text(parsed.company),
+    jobTitle: text(parsed.jobTitle),
+    department: text(parsed.department),
+    notes: text(parsed.notes),
+    birthday: text(parsed.birthday),
+    anniversary: text(parsed.anniversary),
+    starred: Boolean(parsed.starred),
+    emails: parsed.emails.map((e, i) => ({
+      label: e.label || 'other',
+      value: e.value.trim(),
+      primary: e.primary || (i === 0 && !parsed.emails.some((x) => x.primary)),
+    })),
+    phones: parsed.phones.map((p, i) => ({
+      label: p.label || 'other',
+      value: p.value.trim(),
+      primary: p.primary || (i === 0 && !parsed.phones.some((x) => x.primary)),
+    })),
+    addresses: parsed.addresses.map((a) => ({
+      label: a.label || 'other',
+      street: a.street ?? '',
+      city: a.city ?? '',
+      region: a.region ?? '',
+      postalCode: a.postalCode ?? '',
+      country: a.country ?? '',
+      primary: a.primary,
+    })),
+    urls: parsed.urls.map((u) => ({ label: u.label || 'website', value: u.value.trim() })),
+    relations: parsed.relations.map((r) => ({ label: r.label || 'relation', name: r.name })),
+    labelIds,
+  }
+}
+
+function sortedContacts(contacts: FullContact[]): FullContact[] {
+  return [...contacts].sort((a, b) => {
+    const ka = sortKeyOf(a.displayName)
+    const kb = sortKeyOf(b.displayName)
+    return ka.localeCompare(kb) || a.displayName.localeCompare(b.displayName)
+  })
+}
+
+export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
+  const { config, db, now } = deps
+
+  // ── Health ────────────────────────────────────────────────────────────────
+  app.get('/api/v1/health', async () => ({
+    ok: true as const,
+    data: { name: 'contactsx' as const, version: config.version, status: 'ok' as const, time: iso(now()) },
+  }))
+
+  // ── Auth ──────────────────────────────────────────────────────────────────
+  function setSessionCookie(req: FastifyRequest, reply: FastifyReply, token: string): void {
+    const secure = cookieShouldBeSecure(req.headers, config.publicUrl)
+    reply.header(
+      'set-cookie',
+      serializeSessionCookie(token, {
+        maxAgeSeconds: Math.floor(config.sessionTtlMs / 1000),
+        secure,
+      }),
+    )
+  }
+
+  app.post('/api/v1/auth/signup', async (req, reply) => {
+    const parsed = parseBody(signupRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid signup request.', parsed.details)
+    const body = parsed.data
+    const email = normalizeEmail(body.email)
+    if (!isValidEmail(email)) return fail(reply, 400, ERROR_CODES.validation, 'Enter a valid email address.')
+    const pwError = validatePassword(body.password)
+    if (pwError) return fail(reply, 400, ERROR_CODES.validation, pwError)
+    const displayName = (body.displayName ?? displayNameFromEmail(email)).trim()
+    const nameError = validateDisplayName(displayName)
+    if (nameError) return fail(reply, 400, ERROR_CODES.validation, nameError)
+    const isFirst = countUsers(db) === 0
+    if (!config.allowSignup && !isFirst) {
+      return fail(reply, 403, ERROR_CODES.signupDisabled, 'Signup is disabled on this instance.')
+    }
+    if (findUserByEmail(db, email)) return fail(reply, 409, ERROR_CODES.emailTaken, 'That email is already registered.')
+    const nowMs = now()
+    let user: User
+    try {
+      user = createUser(db, {
+        id: newId('usr'),
+        email,
+        displayName,
+        passwordHash: hashPassword(body.password),
+        role: isFirst ? 'admin' : 'user',
+        now: nowMs,
+      })
+    } catch {
+      return fail(reply, 409, ERROR_CODES.emailTaken, 'That email is already registered.')
+    }
+    const kind = body.client === 'device' ? 'device' : 'browser'
+    const token = newSessionToken()
+    const session = createSession(db, {
+      id: newId('ses'),
+      tokenHash: hashToken(token),
+      userId: user.id,
+      kind,
+      deviceName: kind === 'device' ? body.deviceName?.trim() || 'Android device' : null,
+      createdAt: nowMs,
+      expiresAt: nowMs + config.sessionTtlMs,
+    })
+    if (kind === 'browser') setSessionCookie(req, reply, token)
+    return reply.code(201).send({ ok: true as const, data: authData(user, session, kind === 'device' ? token : undefined) })
+  })
+
+  app.post('/api/v1/auth/login', async (req, reply) => {
+    const parsed = parseBody(loginRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid login request.', parsed.details)
+    const body = parsed.data
+    const email = normalizeEmail(body.email)
+    const user = findUserByEmail(db, email)
+    const hash = user?.passwordHash ?? DUMMY_PASSWORD_HASH
+    const valid = verifyPassword(body.password, hash) && user != null
+    if (!user || !valid) {
+      return fail(reply, 401, ERROR_CODES.invalidCredentials, 'Incorrect email or password.')
+    }
+    if (user.status !== 'active') {
+      return fail(reply, 403, ERROR_CODES.accountDisabled, 'This account is disabled.')
+    }
+    const nowMs = now()
+    const kind = body.client === 'device' ? 'device' : 'browser'
+    const token = newSessionToken()
+    const session = createSession(db, {
+      id: newId('ses'),
+      tokenHash: hashToken(token),
+      userId: user.id,
+      kind,
+      deviceName: kind === 'device' ? body.deviceName?.trim() || 'Android device' : null,
+      createdAt: nowMs,
+      expiresAt: nowMs + config.sessionTtlMs,
+    })
+    if (kind === 'browser') setSessionCookie(req, reply, token)
+    return reply.send({ ok: true as const, data: authData(user, session, kind === 'device' ? token : undefined) })
+  })
+
+  app.post('/api/v1/auth/logout', async (req, reply) => {
+    const ctx = resolveAuth(req, deps)
+    if (ctx) revokeSession(db, ctx.user.id, ctx.session.id, now())
+    const secure = cookieShouldBeSecure(req.headers, config.publicUrl)
+    reply.header(
+      'set-cookie',
+      `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`,
+    )
+    return reply.send({ ok: true as const, data: { revoked: true as const } })
+  })
+
+  app.get('/api/v1/auth/me', async (req, reply) => {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return reply
+    return reply.send({ ok: true as const, data: meData(ctx.user, ctx.session) })
+  })
+
+  // ── Contacts ──────────────────────────────────────────────────────────────
+  function auth(req: FastifyRequest, reply: FastifyReply): AuthContext | null {
+    return requireAuth(req, reply, deps)
+  }
+
+  app.get('/api/v1/contacts', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const query = req.query as Record<string, string | undefined>
+    const q = query.q?.trim() || undefined
+    const labelId = query.labelId?.trim() || undefined
+    const starred = query.starred === '1' || query.starred === 'true'
+    const contacts = sortedContacts(listContactsForUser(db, ctx.user.id, { q, labelId, starred }))
+    const labels = listLabelsForUser(db, ctx.user.id).map(serializeLabel)
+    return reply.send({
+      ok: true as const,
+      data: { contacts: contacts.map(serializeSummary), total: contacts.length, labels },
+    })
+  })
+
+  app.post('/api/v1/contacts', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const parsed = parseBody(contactInputSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid contact.', parsed.details)
+    const write = toWrite(parsed.data)
+    const contact = createContact(db, ctx.user.id, write, now())
+    return reply.code(201).send({ ok: true as const, data: { contact: serializeContact(contact) } })
+  })
+
+  app.get('/api/v1/contacts/:id', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    const contact = getContactById(db, ctx.user.id, id)
+    if (!contact) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    return reply.send({ ok: true as const, data: { contact: serializeContact(contact) } })
+  })
+
+  app.put('/api/v1/contacts/:id', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    const existing = getContactById(db, ctx.user.id, id)
+    if (!existing) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    const parsed = parseBody(contactInputSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid contact.', parsed.details)
+    const updated = updateContact(db, ctx.user.id, id, toWrite(parsed.data, existing), now())
+    if (!updated) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    return reply.send({ ok: true as const, data: { contact: serializeContact(updated) } })
+  })
+
+  app.patch('/api/v1/contacts/:id/star', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    const parsed = parseBody(starRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid star request.', parsed.details)
+    const updated = setContactStarred(db, ctx.user.id, id, parsed.data.starred, now())
+    if (!updated) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    return reply.send({ ok: true as const, data: { contact: serializeContact(updated) } })
+  })
+
+  app.delete('/api/v1/contacts/:id', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    if (!deleteContact(db, ctx.user.id, id)) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    }
+    return reply.send({ ok: true as const, data: { deleted: true as const } })
+  })
+
+  // ── Photos ────────────────────────────────────────────────────────────────
+  app.put('/api/v1/contacts/:id/photo', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    const contentType = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? ''
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/octet-stream'].includes(contentType)) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Photo must be PNG, JPEG, WebP or GIF.')
+    }
+    if (!Buffer.isBuffer(req.body)) return fail(reply, 400, ERROR_CODES.validation, 'Missing photo bytes.')
+    if (req.body.length === 0) return fail(reply, 400, ERROR_CODES.validation, 'Photo is empty.')
+    if (req.body.length > 3 * 1024 * 1024) {
+      return fail(reply, 413, ERROR_CODES.payloadTooLarge, 'Photo must be 3 MB or smaller.')
+    }
+    const mime = contentType === 'application/octet-stream' ? 'image/jpeg' : contentType
+    const result = setContactPhoto(db, ctx.user.id, id, mime, req.body, now())
+    if (!result) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    return reply.send({
+      ok: true as const,
+      data: { hasPhoto: true, photoUpdatedAt: iso(result.photoUpdatedAt) },
+    })
+  })
+
+  app.delete('/api/v1/contacts/:id/photo', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    if (!getContactById(db, ctx.user.id, id)) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    }
+    deleteContactPhoto(db, ctx.user.id, id, now())
+    return reply.send({ ok: true as const, data: { hasPhoto: false, photoUpdatedAt: null } })
+  })
+
+  app.get('/api/v1/contacts/:id/photo', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    const photo = getContactPhoto(db, ctx.user.id, id)
+    if (!photo) return fail(reply, 404, ERROR_CODES.notFound, 'No photo for this contact.')
+    reply
+      .header('Content-Type', photo.mime)
+      .header('Cache-Control', 'private, max-age=0, must-revalidate')
+      .header('X-Content-Type-Options', 'nosniff')
+    return reply.send(photo.bytes)
+  })
+
+  // ── Labels ────────────────────────────────────────────────────────────────
+  app.get('/api/v1/labels', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const labels = listLabelsForUser(db, ctx.user.id).map(serializeLabel)
+    return reply.send({ ok: true as const, data: { labels } })
+  })
+
+  app.post('/api/v1/labels', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const parsed = parseBody(labelInputSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid label.', parsed.details)
+    const existing = db
+      .prepare('SELECT id FROM labels WHERE user_id = ? AND lower(name) = lower(?)')
+      .get(ctx.user.id, parsed.data.name)
+    if (existing) return fail(reply, 409, ERROR_CODES.conflict, 'A label with that name already exists.')
+    const label = createLabel(db, ctx.user.id, parsed.data.name, parsed.data.color, now())
+    const withCount = { ...label, contactCount: 0 }
+    return reply.code(201).send({ ok: true as const, data: { label: serializeLabel(withCount) } })
+  })
+
+  app.patch('/api/v1/labels/:id', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    if (!findLabelById(db, ctx.user.id, id)) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Label not found.')
+    }
+    const parsed = parseBody(labelUpdateSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid label.', parsed.details)
+    if (parsed.data.name) {
+      const dup = db
+        .prepare('SELECT id FROM labels WHERE user_id = ? AND lower(name) = lower(?) AND id != ?')
+        .get(ctx.user.id, parsed.data.name, id)
+      if (dup) return fail(reply, 409, ERROR_CODES.conflict, 'A label with that name already exists.')
+    }
+    const updated = updateLabel(db, ctx.user.id, id, parsed.data)
+    if (!updated) return fail(reply, 404, ERROR_CODES.notFound, 'Label not found.')
+    const count = (
+      db.prepare('SELECT COUNT(*) AS n FROM contact_labels WHERE label_id = ?').get(id) as { n: number }
+    ).n
+    return reply.send({ ok: true as const, data: { label: serializeLabel({ ...updated, contactCount: count }) } })
+  })
+
+  app.delete('/api/v1/labels/:id', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    if (!deleteLabel(db, ctx.user.id, id)) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Label not found.')
+    }
+    return reply.send({ ok: true as const, data: { deleted: true as const } })
+  })
+
+  // ── Duplicates + merge ────────────────────────────────────────────────────
+  app.get('/api/v1/duplicates', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const all = sortedContacts(listContactsForUser(db, ctx.user.id))
+    const byId = new Map(all.map((c) => [c.id, c]))
+    const groups: Array<{ reason: 'email' | 'phone' | 'name'; key: string; ids: string[] }> = []
+    const seenPairs = new Set<string>()
+    const push = (reason: 'email' | 'phone' | 'name', key: string, ids: string[]) => {
+      if (ids.length < 2) return
+      const sig = `${reason}:${[...ids].sort().join(',')}`
+      if (seenPairs.has(sig)) return
+      seenPairs.add(sig)
+      groups.push({ reason, key, ids })
+    }
+    const map = (fn: (c: FullContact) => string[]) => {
+      const m = new Map<string, string[]>()
+      for (const c of all) {
+        for (const raw of fn(c)) {
+          const k = raw.trim().toLowerCase()
+          if (!k) continue
+          const arr = m.get(k) ?? []
+          if (!arr.includes(c.id)) arr.push(c.id)
+          m.set(k, arr)
+        }
+      }
+      return m
+    }
+    for (const [key, ids] of map((c) => c.emails.map((e) => e.value))) push('email', key, ids)
+    for (const [key, ids] of map((c) => c.phones.map((p) => normalizePhoneDigits(p.value)).filter((d) => d.length >= 7))) {
+      push('phone', key, ids)
+    }
+    for (const [key, ids] of map((c) => [c.displayName])) {
+      if (key.length > 1 && key !== 'unnamed contact') push('name', key, ids)
+    }
+    return reply.send({
+      ok: true as const,
+      data: {
+        groups: groups.slice(0, 100).map((g) => ({
+          reason: g.reason,
+          key: g.key,
+          contacts: g.ids.map((id) => serializeSummary(byId.get(id)!)),
+        })),
+      },
+    })
+  })
+
+  app.post('/api/v1/contacts/merge', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const parsed = parseBody(mergeRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid merge request.', parsed.details)
+    const { primaryId, mergeIds } = parsed.data
+    const primary = getContactById(db, ctx.user.id, primaryId)
+    if (!primary) return fail(reply, 404, ERROR_CODES.notFound, 'Primary contact not found.')
+    const others: FullContact[] = []
+    for (const id of mergeIds) {
+      if (id === primaryId) continue
+      const c = getContactById(db, ctx.user.id, id)
+      if (!c) return fail(reply, 404, ERROR_CODES.notFound, `Contact ${id} not found.`)
+      others.push(c)
+    }
+    if (others.length === 0) return fail(reply, 400, ERROR_CODES.validation, 'Nothing to merge.')
+    const merged = mergeParsedContacts(
+      toParsedContact(primary),
+      others.map((o) => toParsedContact(o)),
+    )
+    const labelIds = new Set<string>(primary.labels.map((l) => l.id))
+    for (const o of others) for (const l of o.labels) labelIds.add(l.id)
+    const write = parsedToWrite(merged, [...labelIds])
+    write.starred = merged.starred
+    const nowMs = now()
+    const updated = updateContact(db, ctx.user.id, primaryId, write, nowMs)
+    for (const o of others) deleteContact(db, ctx.user.id, o.id)
+    return reply.send({ ok: true as const, data: { contact: serializeContact(updated!) } })
+  })
+
+  // ── Import / export ───────────────────────────────────────────────────────
+  app.post('/api/v1/import', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const parsed = parseBody(importRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid import request.', parsed.details)
+    const { format, data } = parsed.data
+    let incoming: ParsedContact[]
+    try {
+      incoming = format === 'google_csv' ? parseGoogleCsv(data) : parseVcards(data)
+    } catch (err) {
+      return fail(reply, 400, ERROR_CODES.validation, `Could not parse ${format} data.`)
+    }
+    const existing = listContactsForUser(db, ctx.user.id)
+    const byEmail = new Map<string, FullContact>()
+    const byPhone = new Map<string, FullContact>()
+    for (const c of existing) {
+      for (const e of c.emails) byEmail.set(e.value.trim().toLowerCase(), c)
+      for (const p of c.phones) {
+        const d = normalizePhoneDigits(p.value)
+        if (d.length >= 7) byPhone.set(d, c)
+      }
+    }
+    const nowMs = now()
+    let imported = 0
+    let merged = 0
+    let skipped = 0
+    const errors: string[] = []
+    const labelsCreated: string[] = []
+    for (const item of incoming) {
+      try {
+        const labelIds: string[] = []
+        for (const rawName of item.labels) {
+          const name = rawName.trim()
+          if (!name) continue
+          const ensured = ensureLabelByName(db, ctx.user.id, name, nowMs)
+          if (ensured.created) labelsCreated.push(ensured.label.name)
+          if (!labelIds.includes(ensured.label.id)) labelIds.push(ensured.label.id)
+        }
+        const match =
+          item.emails.map((e) => byEmail.get(e.value.trim().toLowerCase())).find(Boolean) ??
+          item.phones
+            .map((p) => normalizePhoneDigits(p.value))
+            .filter((d) => d.length >= 7)
+            .map((d) => byPhone.get(d))
+            .find(Boolean)
+        if (match) {
+          const mergedParsed = mergeParsedContacts(toParsedContact(match), [item])
+          const allLabels = new Set<string>(match.labels.map((l) => l.id))
+          for (const id of labelIds) allLabels.add(id)
+          const write = parsedToWrite(mergedParsed, [...allLabels])
+          write.starred = mergedParsed.starred || match.starred
+          const updated = updateContact(db, ctx.user.id, match.id, write, nowMs)
+          if (updated) {
+            for (const e of updated.emails) byEmail.set(e.value.trim().toLowerCase(), updated)
+            merged++
+          } else skipped++
+        } else {
+          const write = parsedToWrite(item, labelIds)
+          const created = createContact(db, ctx.user.id, write, nowMs)
+          for (const e of created.emails) byEmail.set(e.value.trim().toLowerCase(), created)
+          imported++
+        }
+      } catch (err) {
+        skipped++
+        errors.push(err instanceof Error ? err.message : 'row failed')
+      }
+    }
+    return reply.send({
+      ok: true as const,
+      data: { imported, merged, skipped, labelsCreated, errors: errors.slice(0, 50) },
+    })
+  })
+
+  app.get('/api/v1/export', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const query = req.query as Record<string, string | undefined>
+    const formatParsed = exportFormatSchema.safeParse(query.format ?? 'vcard')
+    if (!formatParsed.success) {
+      return fail(reply, 400, ERROR_CODES.validation, 'format must be google_csv or vcard.')
+    }
+    const contacts = sortedContacts(listContactsForUser(db, ctx.user.id)).map(toParsedContact)
+    if (formatParsed.data === 'google_csv') {
+      const csv = toGoogleCsv(contacts.map((c, i) => ({ ...c, id: `export-${i}` })))
+      reply
+        .header('Content-Type', 'text/csv; charset=utf-8')
+        .header('Content-Disposition', 'attachment; filename="contacts-google.csv"')
+      return reply.send(csv)
+    }
+    const vcf = toVcards(contacts)
+    reply
+      .header('Content-Type', 'text/vcard; charset=utf-8')
+      .header('Content-Disposition', 'attachment; filename="contacts.vcf"')
+    return reply.send(vcf)
+  })
+}
