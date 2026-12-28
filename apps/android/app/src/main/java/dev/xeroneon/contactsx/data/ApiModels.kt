@@ -1,0 +1,211 @@
+package dev.xeroneon.contactsx.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ApiErrorDto(val code: String = "", val message: String = "")
+
+@Serializable
+data class ApiEnvelope<T>(val ok: Boolean = false, val data: T? = null, val error: ApiErrorDto? = null)
+
+@Serializable
+data class HealthData(
+    val name: String = "",
+    val version: String = "",
+    val status: String = "",
+    val time: String = "",
+)
+
+@Serializable
+data class LoginRequest(
+    val email: String,
+    val password: String,
+    val client: String = "device",
+    val deviceName: String = "Android device",
+)
+
+@Serializable
+data class UserDto(
+    val id: String = "",
+    val email: String = "",
+    val displayName: String = "",
+    val role: String = "user",
+    val createdAt: String = "",
+)
+
+@Serializable
+data class SessionDto(
+    val id: String = "",
+    val kind: String = "device",
+    val deviceName: String? = null,
+    val createdAt: String = "",
+    val lastUsedAt: String = "",
+    val expiresAt: String = "",
+)
+
+@Serializable
+data class AuthData(val user: UserDto, val session: SessionDto? = null, val token: String? = null)
+
+@Serializable
+data class MeData(val user: UserDto, val session: SessionDto? = null)
+
+@Serializable
+data class LogoutData(val revoked: Boolean = true)
+
+@Serializable
+data class DeleteData(val deleted: Boolean = true)
+
+@Serializable
+data class StarRequest(val starred: Boolean)
+
+@Serializable
+data class LabelDto(
+    val id: String,
+    val name: String,
+    val color: String = "#14b8a6",
+    val contactCount: Int = 0,
+)
+
+@Serializable
+data class EmailDto(
+    val id: String = "",
+    val label: String = "other",
+    val value: String = "",
+    val primary: Boolean = false,
+)
+
+@Serializable
+data class PhoneDto(
+    val id: String = "",
+    val label: String = "other",
+    val value: String = "",
+    val primary: Boolean = false,
+)
+
+@Serializable
+data class AddressDto(
+    val id: String = "",
+    val label: String = "other",
+    val street: String = "",
+    val city: String = "",
+    val region: String = "",
+    val postalCode: String = "",
+    val country: String = "",
+    val primary: Boolean = false,
+)
+
+@Serializable
+data class UrlDto(
+    val id: String = "",
+    val label: String = "website",
+    val value: String = "",
+)
+
+@Serializable
+data class RelationDto(
+    val id: String = "",
+    val label: String = "relation",
+    val name: String = "",
+)
+
+@Serializable
+data class ContactDto(
+    val id: String,
+    val displayName: String = "",
+    val prefix: String = "",
+    val givenName: String = "",
+    val middleName: String = "",
+    val familyName: String = "",
+    val suffix: String = "",
+    val nickname: String = "",
+    val company: String = "",
+    val jobTitle: String = "",
+    val department: String = "",
+    val notes: String = "",
+    val birthday: String = "",
+    val anniversary: String = "",
+    val starred: Boolean = false,
+    val hasPhoto: Boolean = false,
+    val photoUpdatedAt: String? = null,
+    val emails: List<EmailDto> = emptyList(),
+    val phones: List<PhoneDto> = emptyList(),
+    val addresses: List<AddressDto> = emptyList(),
+    val urls: List<UrlDto> = emptyList(),
+    val relations: List<RelationDto> = emptyList(),
+    val labels: List<LabelDto> = emptyList(),
+    val createdAt: String = "",
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class ContactSummaryDto(
+    val id: String,
+    val displayName: String = "",
+    val givenName: String = "",
+    val familyName: String = "",
+    val company: String = "",
+    val primaryEmail: String = "",
+    val primaryPhone: String = "",
+    val starred: Boolean = false,
+    val hasPhoto: Boolean = false,
+    val photoUpdatedAt: String? = null,
+    val labels: List<LabelDto> = emptyList(),
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class ContactsListData(
+    val contacts: List<ContactSummaryDto> = emptyList(),
+    val total: Int = 0,
+    val labels: List<LabelDto> = emptyList(),
+)
+
+@Serializable
+data class ContactData(val contact: ContactDto)
+
+@Serializable
+data class EmailInput(val label: String, val value: String, val primary: Boolean = false)
+
+@Serializable
+data class PhoneInput(val label: String, val value: String, val primary: Boolean = false)
+
+@Serializable
+data class AddressInput(
+    val label: String,
+    val street: String = "",
+    val city: String = "",
+    val region: String = "",
+    val postalCode: String = "",
+    val country: String = "",
+    val primary: Boolean = false,
+)
+
+@Serializable
+data class UrlInput(val label: String, val value: String)
+
+@Serializable
+data class RelationInput(val label: String, val name: String)
+
+@Serializable
+data class ContactInput(
+    val prefix: String = "",
+    val givenName: String = "",
+    val middleName: String = "",
+    val familyName: String = "",
+    val suffix: String = "",
+    val displayName: String = "",
+    val nickname: String = "",
+    val company: String = "",
+    val jobTitle: String = "",
+    val department: String = "",
+    val notes: String = "",
+    val birthday: String = "",
+    val anniversary: String = "",
+    val starred: Boolean = false,
+    val emails: List<EmailInput> = emptyList(),
+    val phones: List<PhoneInput> = emptyList(),
+    val addresses: List<AddressInput> = emptyList(),
+    val urls: List<UrlInput> = emptyList(),
+    val relations: List<RelationInput> = emptyList(),
+    val labelIds: List<String> = emptyList(),
+)

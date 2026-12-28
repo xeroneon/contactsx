@@ -1,0 +1,366 @@
+package dev.xeroneon.contactsx.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.xeroneon.contactsx.data.AddressInput
+import dev.xeroneon.contactsx.data.ContactDto
+import dev.xeroneon.contactsx.data.ContactInput
+import dev.xeroneon.contactsx.data.EmailInput
+import dev.xeroneon.contactsx.data.PhoneInput
+import dev.xeroneon.contactsx.data.RelationInput
+import dev.xeroneon.contactsx.data.UrlInput
+import dev.xeroneon.contactsx.ui.ContactsXController
+import dev.xeroneon.contactsx.ui.components.CtErrorBanner
+import dev.xeroneon.contactsx.ui.components.CtPrimaryButton
+import dev.xeroneon.contactsx.ui.components.CtTextField
+import dev.xeroneon.contactsx.ui.theme.LocalCt
+import kotlinx.coroutines.launch
+
+private data class EmailDraft(val key: Int, val label: String, val value: String)
+private data class PhoneDraft(val key: Int, val label: String, val value: String)
+
+@Composable
+fun ContactEditScreen(controller: ContactsXController) {
+    val colors = LocalCt.current
+    val scope = rememberCoroutineScope()
+    val base: ContactDto? = controller.editor?.contact
+    val keyBase = base?.id ?: "new"
+
+    var prefix by remember(keyBase) { mutableStateOf(base?.prefix ?: "") }
+    var givenName by remember(keyBase) { mutableStateOf(base?.givenName ?: "") }
+    var middleName by remember(keyBase) { mutableStateOf(base?.middleName ?: "") }
+    var familyName by remember(keyBase) { mutableStateOf(base?.familyName ?: "") }
+    var suffix by remember(keyBase) { mutableStateOf(base?.suffix ?: "") }
+    var displayName by remember(keyBase) { mutableStateOf(base?.displayName ?: "") }
+    var nickname by remember(keyBase) { mutableStateOf(base?.nickname ?: "") }
+    var company by remember(keyBase) { mutableStateOf(base?.company ?: "") }
+    var jobTitle by remember(keyBase) { mutableStateOf(base?.jobTitle ?: "") }
+    var department by remember(keyBase) { mutableStateOf(base?.department ?: "") }
+    var birthday by remember(keyBase) { mutableStateOf(base?.birthday ?: "") }
+    var anniversary by remember(keyBase) { mutableStateOf(base?.anniversary ?: "") }
+    var notes by remember(keyBase) { mutableStateOf(base?.notes ?: "") }
+    var starred by remember(keyBase) { mutableStateOf(base?.starred ?: false) }
+    val emails = remember(keyBase) {
+        mutableStateListOf<EmailDraft>().apply {
+            addAll((base?.emails ?: emptyList()).mapIndexed { i, e -> EmailDraft(i + 1, e.label, e.value) })
+        }
+    }
+    val phones = remember(keyBase) {
+        mutableStateListOf<PhoneDraft>().apply {
+            addAll((base?.phones ?: emptyList()).mapIndexed { i, p -> PhoneDraft(i + 1, p.label, p.value) })
+        }
+    }
+    val selectedLabels = remember(keyBase) {
+        mutableStateListOf<String>().apply { addAll(base?.labels?.map { it.id } ?: emptyList()) }
+    }
+    var keySeq by remember(keyBase) { mutableStateOf(100) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    BackHandler { if (!busy) controller.closeEditor() }
+
+    fun save() {
+        if (busy) return
+        val input = ContactInput(
+            prefix = prefix.trim(),
+            givenName = givenName.trim(),
+            middleName = middleName.trim(),
+            familyName = familyName.trim(),
+            suffix = suffix.trim(),
+            displayName = displayName.trim(),
+            nickname = nickname.trim(),
+            company = company.trim(),
+            jobTitle = jobTitle.trim(),
+            department = department.trim(),
+            notes = notes.trim(),
+            birthday = birthday.trim(),
+            anniversary = anniversary.trim(),
+            starred = starred,
+            emails = emails.filter { it.value.isNotBlank() }.mapIndexed { i, e ->
+                EmailInput(e.label.trim().ifBlank { "other" }, e.value.trim(), i == 0)
+            },
+            phones = phones.filter { it.value.isNotBlank() }.mapIndexed { i, p ->
+                PhoneInput(p.label.trim().ifBlank { "other" }, p.value.trim(), i == 0)
+            },
+            // Preserve fields the mobile editor does not expose yet.
+            addresses = base?.addresses?.map {
+                AddressInput(it.label, it.street, it.city, it.region, it.postalCode, it.country, it.primary)
+            } ?: emptyList(),
+            urls = base?.urls?.map { UrlInput(it.label, it.value) } ?: emptyList(),
+            relations = base?.relations?.map { RelationInput(it.label, it.name) } ?: emptyList(),
+            labelIds = selectedLabels.toList(),
+        )
+        val hasIdentity = input.givenName.isNotBlank() || input.familyName.isNotBlank() ||
+            input.displayName.isNotBlank() || input.company.isNotBlank() ||
+            input.emails.isNotEmpty() || input.phones.isNotEmpty()
+        if (!hasIdentity) {
+            error = "Add a name, company, email or phone number."
+            return
+        }
+        error = null
+        busy = true
+        scope.launch {
+            val err = controller.saveContact(input, base)
+            busy = false
+            if (err != null) error = err
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().background(colors.bg).imePadding()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { if (!busy) controller.closeEditor() }) {
+                Icon(Icons.Default.Close, contentDescription = "Cancel", tint = colors.text)
+            }
+            Text(
+                if (base == null) "New contact" else "Edit contact",
+                color = colors.text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = { starred = !starred }) {
+                Icon(
+                    Icons.Default.Star,
+                    contentDescription = if (starred) "Unstar" else "Star",
+                    tint = if (starred) Color(0xFFFACC15) else colors.textMuted,
+                )
+            }
+            TextButton(onClick = { save() }, enabled = !busy) {
+                Text(
+                    if (busy) "Saving…" else "Save",
+                    color = colors.accentStrong,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 40.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            error?.let { CtErrorBanner(it) }
+
+            EditSection("Name") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CtTextField(prefix, { prefix = it }, "Prefix", modifier = Modifier.width(84.dp))
+                    CtTextField(givenName, { givenName = it }, "First name", modifier = Modifier.weight(1f))
+                }
+                CtTextField(middleName, { middleName = it }, "Middle name")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CtTextField(familyName, { familyName = it }, "Last name", modifier = Modifier.weight(1f))
+                    CtTextField(suffix, { suffix = it }, "Suffix", modifier = Modifier.width(84.dp))
+                }
+                CtTextField(displayName, { displayName = it }, "Display name", placeholder = "Computed from names if empty")
+                CtTextField(nickname, { nickname = it }, "Nickname")
+            }
+
+            EditSection("Email") {
+                emails.forEachIndexed { index, draft ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CtTextField(
+                            draft.label,
+                            { emails[index] = draft.copy(label = it) },
+                            "Label",
+                            modifier = Modifier.width(86.dp),
+                        )
+                        CtTextField(
+                            draft.value,
+                            { emails[index] = draft.copy(value = it) },
+                            "Email",
+                            keyboardType = KeyboardType.Email,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { emails.removeAt(index) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Remove email", tint = colors.textMuted)
+                        }
+                    }
+                }
+                TextButton(onClick = {
+                    keySeq += 1
+                    emails.add(EmailDraft(keySeq, "home", ""))
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = colors.accentStrong)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add email", color = colors.accentStrong)
+                }
+            }
+
+            EditSection("Phone") {
+                phones.forEachIndexed { index, draft ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CtTextField(
+                            draft.label,
+                            { phones[index] = draft.copy(label = it) },
+                            "Label",
+                            modifier = Modifier.width(86.dp),
+                        )
+                        CtTextField(
+                            draft.value,
+                            { phones[index] = draft.copy(value = it) },
+                            "Phone",
+                            keyboardType = KeyboardType.Phone,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { phones.removeAt(index) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Remove phone", tint = colors.textMuted)
+                        }
+                    }
+                }
+                TextButton(onClick = {
+                    keySeq += 1
+                    phones.add(PhoneDraft(keySeq, "mobile", ""))
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = colors.accentStrong)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add phone", color = colors.accentStrong)
+                }
+            }
+
+            EditSection("Company") {
+                CtTextField(company, { company = it }, "Company")
+                CtTextField(jobTitle, { jobTitle = it }, "Job title")
+                CtTextField(department, { department = it }, "Department")
+            }
+
+            EditSection("Details") {
+                CtTextField(birthday, { birthday = it }, "Birthday", placeholder = "YYYY-MM-DD")
+                CtTextField(anniversary, { anniversary = it }, "Anniversary", placeholder = "YYYY-MM-DD")
+            }
+
+            if (controller.labels.isNotEmpty()) {
+                EditSection("Labels") {
+                    controller.labels.forEach { label ->
+                        val checked = selectedLabels.contains(label.id)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (checked) selectedLabels.remove(label.id) else selectedLabels.add(label.id)
+                                }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = {
+                                    if (checked) selectedLabels.remove(label.id) else selectedLabels.add(label.id)
+                                },
+                                colors = CheckboxDefaults.colors(checkedColor = colors.accent),
+                            )
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Color(dev.xeroneon.contactsx.domain.ContactRules.parseHexColor(label.color))),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(label.name, color = colors.text, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+
+            EditSection("Notes") {
+                CtTextField(
+                    notes,
+                    { notes = it },
+                    "Notes",
+                    singleLine = false,
+                    minLines = 4,
+                )
+                if (base != null && (base.addresses.isNotEmpty() || base.urls.isNotEmpty() || base.relations.isNotEmpty())) {
+                    Text(
+                        "Addresses, websites and relations are kept as-is; edit those on the web app.",
+                        color = colors.textSubtle,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+
+            CtPrimaryButton(
+                text = if (base == null) "Create contact" else "Save changes",
+                onClick = { save() },
+                busy = busy,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditSection(title: String, content: @Composable () -> Unit) {
+    val colors = LocalCt.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            title.uppercase(),
+            color = colors.textSubtle,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp,
+        )
+        content()
+    }
+}

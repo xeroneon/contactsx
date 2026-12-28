@@ -1,0 +1,365 @@
+package dev.xeroneon.contactsx.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.xeroneon.contactsx.data.ContactSummaryDto
+import dev.xeroneon.contactsx.domain.ContactRules
+import dev.xeroneon.contactsx.ui.ContactFilter
+import dev.xeroneon.contactsx.ui.ContactsXController
+import dev.xeroneon.contactsx.ui.components.CtAvatar
+import dev.xeroneon.contactsx.ui.components.CtErrorBanner
+import dev.xeroneon.contactsx.ui.components.LogoMark
+import dev.xeroneon.contactsx.ui.theme.LocalCt
+
+@Composable
+fun ContactsListScreen(controller: ContactsXController) {
+    val colors = LocalCt.current
+    val grouped = remember(controller.contacts) { ContactRules.group(controller.contacts) }
+    val token = controller.currentToken
+
+    Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LogoMark(30.dp)
+                Spacer(Modifier.width(9.dp))
+                Text("ContactsX", color = colors.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                if (controller.loading) {
+                    CircularProgressIndicator(
+                        color = colors.accentStrong,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                IconButton(onClick = { controller.refresh() }) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.textMuted)
+                }
+                IconButton(onClick = { controller.openSettings() }) {
+                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = colors.textMuted)
+                }
+            }
+
+            OutlinedTextField(
+                value = controller.query,
+                onValueChange = { controller.updateQuery(it) },
+                placeholder = { Text("Search name, email, phone or company", maxLines = 1) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = colors.textMuted) },
+                trailingIcon = if (controller.query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { controller.updateQuery("") }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Clear search", tint = colors.textMuted)
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = colors.text,
+                    unfocusedTextColor = colors.text,
+                    focusedContainerColor = colors.inputBg,
+                    unfocusedContainerColor = colors.inputBg,
+                    cursorColor = colors.accentStrong,
+                    focusedBorderColor = colors.accentStrong,
+                    unfocusedBorderColor = colors.borderStrong,
+                    focusedPlaceholderColor = colors.textSubtle,
+                    unfocusedPlaceholderColor = colors.textSubtle,
+                ),
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterPill(
+                    label = "All",
+                    selected = controller.filter is ContactFilter.All,
+                    onClick = { controller.applyFilter(ContactFilter.All) },
+                )
+                FilterPill(
+                    label = "Starred",
+                    selected = controller.filter is ContactFilter.Starred,
+                    onClick = { controller.applyFilter(ContactFilter.Starred) },
+                )
+                controller.labels.forEach { label ->
+                    val selected = (controller.filter as? ContactFilter.Label)?.labelId == label.id
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) colors.accentSoft else colors.surfaceRaised)
+                            .border(
+                                1.dp,
+                                if (selected) colors.accent else colors.border,
+                                RoundedCornerShape(999.dp),
+                            )
+                            .clickable { controller.applyFilter(ContactFilter.Label(label.id)) }
+                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(Color(ContactRules.parseHexColor(label.color))),
+                        )
+                        Text(
+                            label.name,
+                            color = if (selected) colors.accentStrong else colors.textMuted,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+
+            if (controller.offline) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surfaceRaised)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        "Offline — showing cached contacts",
+                        color = colors.textMuted,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+            controller.error?.let {
+                Box(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                    CtErrorBanner(it)
+                }
+            }
+
+            when {
+                grouped.isEmpty() && !controller.loading -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            if (controller.query.isNotBlank() || controller.filter !is ContactFilter.All) "No matches"
+                            else "No contacts yet",
+                            color = colors.text,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (controller.query.isNotBlank() || controller.filter !is ContactFilter.All) "Try another search or filter."
+                            else "Tap New contact to add your first contact.",
+                            color = colors.textMuted,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 10.dp,
+                            end = 10.dp,
+                            top = 2.dp,
+                            bottom = 110.dp,
+                        ),
+                    ) {
+                        grouped.forEach { group ->
+                            item(key = "letter-${group.letter}") {
+                                Text(
+                                    group.letter,
+                                    color = colors.accentStrong,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 4.dp),
+                                )
+                            }
+                            items(group.contacts, key = { it.id }) { contact ->
+                                ContactRow(
+                                    contact = contact,
+                                    controller = controller,
+                                    token = token,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Floating "New contact" action.
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 18.dp, bottom = 18.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.accent)
+                .clickable { controller.startCreate() }
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, tint = colors.onAccent)
+            Text("New contact", color = colors.onAccent, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalCt.current
+    Text(
+        label,
+        color = if (selected) colors.accentStrong else colors.textMuted,
+        fontSize = 13.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) colors.accentSoft else colors.surfaceRaised)
+            .border(1.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+    )
+}
+
+@Composable
+private fun ContactRow(
+    contact: ContactSummaryDto,
+    controller: ContactsXController,
+    token: String?,
+) {
+    val colors = LocalCt.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surface)
+            .clickable { controller.openContact(contact.id) }
+            .padding(start = 10.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CtAvatar(
+            name = contact.displayName,
+            photoKey = if (contact.hasPhoto) "photo|${contact.id}|${contact.photoUpdatedAt}" else null,
+            loadPhoto = if (contact.hasPhoto && token != null) {
+                {
+                    controller.apiClient().fetchPhoto(
+                        controller.origin,
+                        token,
+                        contact.id,
+                        contact.photoUpdatedAt,
+                    )
+                }
+            } else {
+                null
+            },
+            size = 44.dp,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                contact.displayName.ifBlank { "Unnamed contact" },
+                color = colors.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                ContactRules.subtitle(contact),
+                color = colors.textMuted,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (contact.labels.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                contact.labels.take(3).forEach { label ->
+                    Box(
+                        Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(Color(ContactRules.parseHexColor(label.color))),
+                    )
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+        IconButton(onClick = { controller.toggleStarSummary(contact) }) {
+            Icon(
+                Icons.Default.Star,
+                contentDescription = if (contact.starred) "Unstar" else "Star",
+                tint = if (contact.starred) Color(0xFFFACC15) else colors.textSubtle,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
+}

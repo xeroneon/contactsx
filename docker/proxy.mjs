@@ -82,5 +82,5 @@ const server = http.createServer((req, res) => {
 })
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`mailx proxy listening on :${PORT} (api ${api.origin}, web ${web.origin})`)
+  console.log(`contactsx proxy listening on :${PORT} (api ${api.origin}, web ${web.origin})`)
 })

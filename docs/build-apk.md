@@ -1,0 +1,60 @@
+# Building a signed ContactsX Android APK
+
+Native client: `apps/android` (Kotlin/Compose, package `dev.xeroneon.contactsx`,
+minSdk 26, compile/target 36). Public APK channel: Forgejo
+`xeroneon/contactsx-releases`, Obtainium source
+`https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
+regex `[.]apk`, version by release tag name).
+
+Latest: **v1.0.0** (`android-v1.0.0`) — first release: login with server URL,
+grouped contact list with avatars/photos, search, All/Starred/label filters,
+detail, create/edit/delete, star toggle, offline cache, light/dark/system theme.
+
+## Signing setup (already done — back these up)
+
+- Keystore: `~/.secrets/contactsx/contactsx.keystore` (PKCS12, alias `contactsx`,
+  key password == store password).
+- Env: `~/.secrets/xeroneon-contactsx-android-signing.env` (0600), source with
+  `set -a; . ~/.secrets/xeroneon-contactsx-android-signing.env; set +a`.
+- `apps/android/app/build.gradle.kts` reads `CONTACTSX_KEYSTORE_PATH`,
+  `CONTACTSX_KEYSTORE_PASSWORD`, `CONTACTSX_KEY_ALIAS`, `CONTACTSX_KEY_PASSWORD`
+  (or matching `-P` properties); absent → unsigned release APK.
+
+## Local verification (no signing needed)
+
+```bash
+cd apps/android
+echo "sdk.dir=$HOME/android-sdk" > local.properties   # gitignored
+export ANDROID_HOME=$HOME/android-sdk
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+flock /tmp/orb-gradle.lock ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+```
+
+Artifact: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Release build (from a clean detached worktree at the pushed commit)
+
+```bash
+git worktree add --detach ~/contactsx-v1.0.0-wk <sha>
+cd ~/contactsx-v1.0.0-wk/apps/android
+echo "sdk.dir=$HOME/android-sdk" > local.properties
+set -a; . ~/.secrets/xeroneon-contactsx-android-signing.env; set +a
+export ANDROID_HOME=$HOME/android-sdk JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+flock /tmp/orb-gradle.lock ./gradlew --no-daemon :app:assembleRelease \
+  :app:testDebugUnitTest -PversionCode=10000 -PversionName=1.0.0
+```
+
+Verify: `aapt2 dump badging` (package `dev.xeroneon.contactsx`,
+versionCode/versionName, minSdk 26/target 36), `apksigner verify --print-certs`
+(record cert SHA-256), APK SHA-256 + size, JVM tests green, and scan all APK
+entries for passwords/PEM markers with Python `zipfile`.
+
+## Publish to Forgejo `xeroneon/contactsx-releases`
+
+Tag `android-v<ver>`, asset `contactsx-native-v<ver>.apk`, versionCode
+`major*10000+minor*100+patch`. Create the release via
+`POST /api/v1/repos/xeroneon/contactsx-releases/releases`, upload the APK via
+`POST /releases/<id>/assets?name=…` as a raw `application/octet-stream` body
+(never multipart), then verify **anonymously**: list releases, download the
+asset, compare SHA-256 and run `aapt2`/`apksigner` on the downloaded copy.
+Auth token = password part of the Forgejo `origin` remote URL — never print it.

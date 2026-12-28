@@ -163,6 +163,7 @@ export function ContactEditor({
           await queryClient.fetchQuery({
             queryKey: ['contact', contact.id],
             queryFn: () => apiContact(contact.id),
+            staleTime: 0,
           })
         ).contact
       } else {
@@ -172,6 +173,7 @@ export function ContactEditor({
           await queryClient.fetchQuery({
             queryKey: ['contact', created.id],
             queryFn: () => apiContact(created.id),
+            staleTime: 0,
           })
         ).contact
       }
