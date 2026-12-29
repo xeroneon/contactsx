@@ -25,13 +25,18 @@ Status: **planned** · **in progress** · **done**.
   web Settings ADMIN — USERS section; non-admin 403.
 - Usage counter `contacts.use_count` + `POST /api/v1/contacts/touch` (by email),
   `useCount` in list/detail.
-- Android **v1.4.0** (`android-v1.4.0`, release id 228,
-  `contactsx-native-v1.4.0.apk` 8,062,802 B, SHA-256
-  `56555791634ecbb46135e4c0a83ebe716b7b367c9478e7953cfcfbd385c0f933`,
-  versionCode 10400, 13 JVM tests, cert `66948af3…cf3ddf`, verified anonymously)
-  adds fields/dates editing, shared read-only contacts, list Select bulk
-  actions (label/unlabel/delete) and persistent offline edit queue replaying
-  create/update/delete/star edits in order.
+- Android **v1.4.1** (`android-v1.4.1`, release id 231,
+  `contactsx-native-v1.4.1.apk` 8,062,834 B, SHA-256
+  `1b18187bfeeea27e905b9bc94e1937c45c157dca43ee1a7bcfb9f8e53829e7ec`,
+  versionCode 10401, 13 JVM tests, cert `66948af3…cf3ddf`, verified anonymously;
+  commit `c79ac55`) adds fields/dates editing, shared read-only contacts, list
+  Select bulk actions (label/unlabel/delete) and persistent offline edit queue
+  replaying create/update/delete/star edits in order. **Emulator smoke tested**
+  on the Mac via Hermes Mac (`hermes peer run mac`) on AVD `Medium_Phone_API_35`:
+  all flows passed, plus fixes for the v1.4.0 findings (immediate list refresh
+  after create/delete, cached-detail offline open/edit, instant offline queueing
+  without timeout wait, clear uncached-offline message). Screenshots retained in
+  `~/.hermes/cache/scratch/contactsx-emulator-v141/`.
 - MailX commit `efb6327` (image `mailx:egghead20261228-1926`) ranks ContactsX
   autocomplete by `useCount`, merges usage counts, and records picked
   recipients through `POST /api/v1/contacts/used`.

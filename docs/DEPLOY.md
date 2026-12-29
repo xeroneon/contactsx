@@ -77,6 +77,23 @@
   token `MailX` exists (`tok_842555129576934116a66213`); token value in
   `~/.hermes/secrets/mailx-contactsx.json` (0600) and MailX env. Live browser
   verified Custom CSV preview (2 rows) and API tokens list.
+- **Android emulator smoke + v1.4.1 (2026-12-29):** Hermes Mac (`hermes peer
+  run mac`) ran the signed APK on AVD `Medium_Phone_API_35` (540×1200). v1.4.0
+  passed login/list/detail/editor fields/shared read-only/create/bulk
+  select+label+trash/offline airplane-mode queue/sync with 0 crashes, and found:
+  list not refreshed after create, offline list rows dead, offline save ~10–15s
+  timeout hang, no feedback on uncached offline tap. Commit `c79ac55` fixed all:
+  controller-scoped refresh after save/delete, persisted `OfflineDetailStore`
+  (`contactsx-details.json`) cached on open/save/star/flush, `ConnectivityManager`
+  check queueing immediately when offline, clear uncached-offline error. Release
+  **android-v1.4.1** (id 231): `contactsx-native-v1.4.1.apk` 8,062,834 B,
+  SHA-256 `1b18187bfeeea27e905b9bc94e1937c45c157dca43ee1a7bcfb9f8e53829e7ec`,
+  versionCode 10401, 13 JVM tests. Retest passed 7/7: immediate list refresh
+  after create/delete, cached Alpha opens offline, save transition ≈0.3s with
+  `1 queued`, uncached Beta shows clear message, reconnect Refresh clears queue
+  and syncs note, logcat FATAL count 0. Screenshots copied to
+  `~/.hermes/cache/scratch/contactsx-emulator-v141/`. QA user/contacts/shared
+  test label cleaned (192 contacts, 0 trash, 2 labels, 1 user, 0 events, 2 sessions).
 - **Phase 3 (2026-12-29, image `contactsx:egghead20261228-1924`, commit `c8e154c`):**
   adds contact fields (`gender`, phonetic names, extra `dates`), `contact_events`
   audit trail (`GET /api/v1/contacts/:id/events`), shared labels (`visible:

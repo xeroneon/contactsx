@@ -55,8 +55,9 @@ See [docs/PLAN.md](docs/PLAN.md) for the M0–M2 build and parity table,
 Native Kotlin/Compose app in `apps/android`. Signed releases are published to
 Forgejo `xeroneon/contactsx-releases` (Obtainium: source Forgejo,
 `https://git.xeroneon.dev/xeroneon/contactsx-releases`, regex `[.]apk`, version
-by tag name). v1.4 adds gender/phonetic/extra-date fields, shared read-only
-contacts, list Select bulk actions, and an offline edit queue; v1.3 added
+by tag name). v1.4.1 adds gender/phonetic/extra-date fields, shared read-only
+contacts, list Select bulk actions, cached offline contact open/edit with an
+offline edit queue, and emulator-smoke-tested refresh fixes; v1.3 added
 vCard/Google CSV import and export; v1.2 added Settings devices/sessions + revoke, change
 password, primary selection, merge duplicates, Android share-sheet capture,
 label rename/color, Trash, photos, full field editing and calendar feed URL.

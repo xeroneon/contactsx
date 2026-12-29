@@ -6,18 +6,28 @@ minSdk 26, compile/target 36). Public APK channel: Forgejo
 `https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
 regex `[.]apk`, version by release tag name).
 
-Latest: **v1.4.0** (`android-v1.4.0`, Forgejo release id 228) — adds gender,
+Latest: **v1.4.1** (`android-v1.4.1`, Forgejo release id 231) — emulator-smoke
+fixes on top of v1.4.0: immediate list refresh after create/delete; full
+contact details cached on-device so opened contacts can be viewed/edited
+offline; offline save/delete/star queue immediately (no 15s HTTP timeout waiter);
+clear message for uncached contacts offline. Emulator tested on Mac Hermes
+AVD `Medium_Phone_API_35` (7/7 PASS, 0 FATAL, offline save ≈0.3s, queued edit
+synced on reconnect). Asset `contactsx-native-v1.4.1.apk` **8,062,834 bytes**,
+SHA-256 `1b18187bfeeea27e905b9bc94e1937c45c157dca43ee1a7bcfb9f8e53829e7ec`,
+versionCode 10401, versionName 1.4.1, 13 JVM tests, same signing cert
+`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built from
+clean worktree at commit `c79ac55`; verified anonymously (sha256 match, aapt2
+badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
+(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+
+Previous: **v1.4.0** (`android-v1.4.0`, Forgejo release id 228) — adds gender,
 phonetic names and extra dates in the editor/detail; shared-label contacts
 read-only with "shared" marker; list Select mode with bulk add/remove label and
 move-to-trash; persistent offline edit queue (create/update/delete/star)
 replayed on reconnect with queued count in the top bar. Asset
 `contactsx-native-v1.4.0.apk` **8,062,802 bytes**, SHA-256
 `56555791634ecbb46135e4c0a83ebe716b7b367c9478e7953cfcfbd385c0f933`,
-versionCode 10400, versionName 1.4.0, 13 JVM tests, same signing cert
-`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built
-from clean worktree at commit `c8e154c`; verified anonymously (sha256 match,
-aapt2 badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
-(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+versionCode 10400, versionName 1.4.0, 13 JVM tests. Built at `c8e154c`.
 
 Previous: **v1.3.0** (`android-v1.3.0`, Forgejo release id 227) — adds Settings
 Import & export: vCard (.vcf) / Google CSV import via SAF file picker and
