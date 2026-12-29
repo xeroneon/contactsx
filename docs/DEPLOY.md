@@ -77,6 +77,32 @@
   token `MailX` exists (`tok_842555129576934116a66213`); token value in
   `~/.hermes/secrets/mailx-contactsx.json` (0600) and MailX env. Live browser
   verified Custom CSV preview (2 rows) and API tokens list.
+- **Android Paper Signal theme (MailX parity, v1.7.0, 2026-12-29, commit `9fdf456`):**
+  Replaced the dark Switchboard Android palette with MailX's exact Paper
+  Signal system: `Tokens.kt` paper `#F2F0E8` / sheet `#FBFAF4` / dim `#E6E3D7`
+  / ink `#0A0B09` / lime `#C8FF14` / danger `#C92F1C`, lightColorScheme,
+  `CtCut`/`CtCutSmall` chamfered top-right+bottom-left cuts, `MainActivity`
+  light system bars, window `#FFF2F0E8`. Login rewritten to MailX auth layout
+  (LogoMark + Anton `CONTACTSX`, ink `FILE BOX / AUTH` ticket with lime
+  square, paper `SIGN IN / ACCESS` sheet, uppercase mono labels, ink bg + lime
+  label `SIGN IN` button — fixed explicit Text color because `LocalTextStyle`
+  overrides button LocalContentColor). Contact list: Anton `CONTACTS` header,
+  cut-square SELECT/refresh/settings controls, ink rule, cut search field,
+  lime selected rows. Detail: ink header with lime `CONTACT / CARD`, paper
+  record sheet + lime hard shadow, lime record sticker/seal accents, ink
+  primary Email quick action with lime text + custom Canvas mail/phone/share
+  glyphs (no emoji), lime record markers and MAIL/CALL/OPEN chips. Editor:
+  ink header with lime Close/Star/Save. New Paper Signal Contact Card icon in
+  `generate.py` + Compose `LogoMark` + web favicons/PWA PNGs, shared icon
+  family with MailX. Verified on Mac emulator: login (SIGN IN lime label 287
+  lime px in button), list, detail 9/10 vision, editor lime-on-ink header,
+  0 app FATALs. Release **v1.7.0** id 237: asset `contactsx-native-v1.7.0.apk`
+  8,585,578 B, SHA-256
+  `a40ff184357ffbef410474cbded3694e0fa09d87baa3799cc2a8475b403e7d14`,
+  versionCode 10700, cert unchanged, verified anonymously. Screenshots
+  `docs/screenshots/paper-signal/{login,list,detail,editor}.png`. QA user/data
+  cleaned after tests.
+
 - **Android contact view redesign (v1.6.0, 2026-12-29, commit `6a0e58e`):**
   `ContactDetailScreen` rebuilt from nested section cards into a single cream
   index card: punched-hole drawBehind edge, mint hard shadow (`matchParentSize`

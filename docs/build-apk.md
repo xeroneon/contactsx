@@ -6,7 +6,22 @@ minSdk 26, compile/target 36). Public APK channel: Forgejo
 `https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
 regex `[.]apk`, version by release tag name).
 
-Latest: **v1.6.0** (`android-v1.6.0`, Forgejo release id 235) — **contact
+Latest: **v1.7.0** (`android-v1.7.0`, Forgejo release id 237) — **Paper
+Signal theme matching MailX**: warm paper `#F2F0E8` / sheet `#FBFAF4` /
+carbon ink `#0A0B09` / acid lime `#C8FF14`, light system bars, chamfered
+top-right/bottom-left cuts, Anton/Archivo/Plex Mono; login rebuilt as MailX
+auth sheet, contact detail on paper record sheet with lime shadow and ink
+quick actions, list/search/filters and editor headers in ink/lime, shared
+Paper Signal Contact Card launcher icon. Asset `contactsx-native-v1.7.0.apk`
+**8,585,578 bytes**, SHA-256
+`a40ff184357ffbef410474cbded3694e0fa09d87baa3799cc2a8475b403e7d14`,
+versionCode 10700, versionName 1.7.0, 13 JVM tests, same signing cert
+`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built from
+clean worktree at commit `9fdf456`; verified anonymously (sha256 match, aapt2
+badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
+(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+
+Previous: **v1.6.0** (`android-v1.6.0`, Forgejo release id 235) — **contact
 view redesign**: one cream index card with punched-hole edge + mint hard
 shadow, card-header star/edit/delete actions, left-aligned hero, mint
 Email/Call/Share quick actions, flat ruled sections (Email/Phone with MAIL/CALL

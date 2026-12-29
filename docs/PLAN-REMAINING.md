@@ -7,6 +7,19 @@ release when the app changes.
 
 Status: **planned** · **in progress** · **done**.
 
+**Android Paper Signal theme — same as MailX (2026-12-29).** Android
+**v1.7.0** (`android-v1.7.0`, release id 237, `contactsx-native-v1.7.0.apk`
+8,585,578 B, SHA-256
+`a40ff184357ffbef410474cbded3694e0fa09d87baa3799cc2a8475b403e7d14`,
+versionCode 10700, commit `9fdf456`): ContactsX Android now matches MailX
+Paper Signal (paper `#F2F0E8`, sheet `#FBFAF4`, ink `#0A0B09`, lime `#C8FF14`,
+chamfered cut corners, Anton/Archivo/Plex Mono, light system bars): paper auth
+screen, ink/lime headers on list/detail/editor, paper record sheet with lime
+shadow, ink primary quick actions with drawn glyphs, lime chips, and Paper
+Signal Contact Card icon shared with MailX (`generate.py`, LogoMark, web
+favicons/PWA). Web keeps the dark Switchboard UI but uses the new Paper Signal
+icon. Screenshots `docs/screenshots/paper-signal/`.
+
 **Contact view redesign (2026-12-29).** Android **v1.6.0** (`android-v1.6.0`,
 release id 235, `contactsx-native-v1.6.0.apk` 8,586,254 B, SHA-256
 `32493ef84e08d837d77d35362b19dc732e0740150731697296a74acfe457912f`, versionCode

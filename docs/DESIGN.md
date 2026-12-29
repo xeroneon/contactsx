@@ -1,6 +1,6 @@
 # ContactsX — Graphic Realism design exploration
 
-Same process as the MailX Graphic Realism/Paper Signal work: decode the material cues, build three distinct HTML mockups in real app context, screenshot at 1440×900, vision-review and refine until ≥9, then implement the chosen direction across web, Android and icon.
+Same process as the MailX Graphic Realism/Paper Signal work: decode the material cues, build three distinct HTML mockups in real app context, screenshot at 1440×900, vision-review and refine until ≥9, then implement the chosen direction across web, Android and icon. Web stays on the chosen dark **Switchboard** direction; **Android uses MailX's Paper Signal theme** (v1.7.0) per the user's request so it looks like MailX.
 
 ## Concept round
 
@@ -16,17 +16,36 @@ Each folder holds a standalone interactive `index.html` (search `/`, filters, co
 
 Contacts are about people and the wires between them: phone numbers, addresses, family, ICE. A dark switchboard/enamel desk with a physical cream index card sitting on top is tactile and unmistakably ContactsX, and it is the dark sibling to MailX's warm-paper Paper Signal rather than a second paper app. It keeps the Graphic Realism family devices (Archivo 900 display, Anton numerals, Plex Mono technical metadata, grain overlay, chamfered clip paths, hard offset shadows, frosted modal glass, barcodes/registration marks) while giving ContactsX its own palette and material story.
 
-## Contact detail v2 (Android v1.6.0)
+## Android Paper Signal (MailX theme, v1.7.0)
 
-The Android contact view is now the index card itself rather than a stack of
-nested cards: card-header serial + star/edit/delete, left-aligned hero
-(86dp avatar, display name, role, label chips), a mint **Email / Call / Share**
-quick-action row, and flat ruled sections with square mint markers (Email,
-Phone with MAIL/CALL chips, two-column Work and Details grids, Address,
-Websites OPEN, Relations, Notes block, Activity timeline from
-`GET /contacts/:id/events`). Screenshots:
-`docs/screenshots/switchboard/contact-detail-mid.png` and
-`contact-detail-bottom.png`.
+Android ContactsX now shares MailX's Paper Signal theme instead of the dark
+Switchboard shell:
+- **Palette:** warm paper `#F2F0E8`, sheet `#FBFAF4`, dim `#E6E3D7`, carbon
+  ink `#0A0B09`, muted `#43463E`, subtle `#6E7168`, acid lime `#C8FF14`
+  (`#9AC400` deep), danger `#C92F1C`; fixed light theme, light system bars,
+  window colour `#FFF2F0E8`.
+- **Shapes:** `CtCut` / `CtCutSmall` = MailX chamfered cuts (top-right +
+  bottom-left, 14dp / 9dp); inputs/buttons/cards all use cut corners.
+- **Type:** Anton display (`CONTACTSX`, `CONTACTS`), Archivo UI, IBM Plex Mono
+  uppercase field labels + metadata.
+- **Login:** Paper Signal LogoMark + Anton wordmark, ink `FILE BOX / AUTH`
+  ticket, paper `SIGN IN / ACCESS` sheet, MailX-style uppercase mono fields,
+  ink-bg/lime-text `SIGN IN` button.
+- **Contact detail v2:** ink header with lime `CONTACT / CARD`, paper record
+  sheet with ink border + lime hard shadow, lime record sticker, lime seal
+  accents, `Email / Call / Share` quick actions (ink primary with lime label,
+  custom drawn glyphs), flat ruled sections with lime markers, `MAIL` /
+  `CALL` / `OPEN` lime chips, two-column Work/Details grids, paper Notes block,
+  Activity timeline from `GET /contacts/:id/events`.
+- **Contact list:** Anton `CONTACTS` top bar, cut-square SELECT/refresh/settings
+  buttons, ink rule, cut-corner search field, ink/lime filter pills, cut-corner
+  paper rows with lime selected state.
+- **Editor:** ink header with lime `EDIT / RECORD`, Close/Star/Save in
+  paper/lime on ink; paper sheet fields; ink/lime primary button.
+- **Icon:** Paper Signal Contact Card mark shared with MailX (paper plate,
+  lime wedge, ink chamfered slab, cream contact card + ink glyph, lime
+  plus-seal). Web favicons/PWA icons regenerated from the same source.
+  Screenshots: `docs/screenshots/paper-signal/{login,list,detail,editor}.png`.
 
 ## Shipped system — ContactsX Switchboard
 
