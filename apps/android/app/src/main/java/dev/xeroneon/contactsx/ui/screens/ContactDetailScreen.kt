@@ -3,6 +3,7 @@ package dev.xeroneon.contactsx.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +51,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -68,10 +74,13 @@ import dev.xeroneon.contactsx.ui.ContactsXController
 import dev.xeroneon.contactsx.ui.components.CtAvatar
 import dev.xeroneon.contactsx.ui.components.CtErrorBanner
 import dev.xeroneon.contactsx.ui.components.CtLabelPill
-import dev.xeroneon.contactsx.ui.theme.CtAmber
 import dev.xeroneon.contactsx.ui.theme.CtCard
 import dev.xeroneon.contactsx.ui.theme.CtCut
+import dev.xeroneon.contactsx.ui.theme.CtCutSmall
+import dev.xeroneon.contactsx.ui.theme.CtInk
+import dev.xeroneon.contactsx.ui.theme.CtLime
 import dev.xeroneon.contactsx.ui.theme.CtMint
+import dev.xeroneon.contactsx.ui.theme.CtPaperHi
 import dev.xeroneon.contactsx.ui.theme.CtMono
 import dev.xeroneon.contactsx.ui.theme.CtSans
 import dev.xeroneon.contactsx.ui.theme.LocalCt
@@ -157,25 +166,28 @@ fun ContactDetailScreen(controller: ContactsXController) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(CtInk)
                 .statusBarsPadding()
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { controller.closeDetail() }) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.text)
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = CtPaperHi)
             }
+            Box(Modifier.size(7.dp).background(CtLime))
+            Spacer(Modifier.width(8.dp))
             Column {
                 Text(
                     "CONTACT / CARD",
-                    color = colors.accent,
+                    color = CtLime,
                     fontSize = 9.sp,
                     fontFamily = CtMono,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = 1.2.sp,
                 )
                 Text(
                     "DIRECTORY RECORD",
-                    color = colors.textSubtle,
+                    color = CtPaperHi.copy(alpha = 0.55f),
                     fontSize = 8.sp,
                     fontFamily = CtMono,
                     letterSpacing = 1.sp,
@@ -231,22 +243,30 @@ fun ContactDetailScreen(controller: ContactsXController) {
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                "RECORD / ${contact.id.takeLast(4).uppercase()}",
-                                color = CtCard.accentStrong,
-                                fontSize = 9.sp,
-                                fontFamily = CtMono,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 1.1.sp,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(CtCutSmall)
+                                    .background(CtLime)
+                                    .border(1.dp, CtInk, CtCutSmall)
+                                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    "RECORD / ${contact.id.takeLast(4).uppercase()}",
+                                    color = CtInk,
+                                    fontSize = 9.sp,
+                                    fontFamily = CtMono,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.1.sp,
+                                )
+                            }
                             Spacer(Modifier.weight(1f))
                             if (!readOnly) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                     CardActionButton(
                                         icon = Icons.Default.Star,
                                         description = if (contact.starred) "Unstar" else "Star",
-                                        tint = if (contact.starred) CtCard.text else CtCard.textMuted,
-                                        background = if (contact.starred) CtAmber else CtCard.surface,
+                                        tint = if (contact.starred) CtInk else CtCard.textMuted,
+                                        background = if (contact.starred) CtLime else CtCard.surface,
                                         onClick = { controller.toggleStarContact(contact) },
                                     )
                                     CardActionButton(
@@ -331,9 +351,9 @@ fun ContactDetailScreen(controller: ContactsXController) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(1.dp))
+                                    .clip(CtCutSmall)
                                     .background(CtCard.surface)
-                                    .border(1.dp, CtCard.border, RoundedCornerShape(1.dp))
+                                    .border(1.dp, CtCard.borderStrong, CtCutSmall)
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -360,7 +380,7 @@ fun ContactDetailScreen(controller: ContactsXController) {
                             if (primaryEmail != null) {
                                 QuickAction(
                                     label = "Email",
-                                    symbol = "✉",
+                                    glyph = 0,
                                     primary = true,
                                     modifier = Modifier.weight(1f),
                                     onClick = { mail(primaryEmail.value) },
@@ -369,7 +389,7 @@ fun ContactDetailScreen(controller: ContactsXController) {
                             if (primaryPhone != null) {
                                 QuickAction(
                                     label = "Call",
-                                    symbol = "☎",
+                                    glyph = 1,
                                     primary = primaryEmail == null,
                                     modifier = Modifier.weight(1f),
                                     onClick = { dial(primaryPhone.value) },
@@ -377,7 +397,7 @@ fun ContactDetailScreen(controller: ContactsXController) {
                             }
                             QuickAction(
                                 label = "Share",
-                                symbol = "↗",
+                                glyph = 2,
                                 primary = primaryEmail == null && primaryPhone == null,
                                 modifier = Modifier.weight(1f),
                                 onClick = { shareContact() },
@@ -479,9 +499,9 @@ fun ContactDetailScreen(controller: ContactsXController) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(1.dp))
+                                        .clip(CtCutSmall)
                                         .background(CtCard.surface)
-                                        .border(1.dp, CtCard.border, RoundedCornerShape(1.dp))
+                                        .border(1.dp, CtCard.borderStrong, CtCutSmall)
                                         .padding(12.dp),
                                 ) {
                                     Text(
@@ -524,9 +544,10 @@ fun ContactDetailScreen(controller: ContactsXController) {
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .padding(top = 5.dp)
-                                                    .size(5.dp)
-                                                    .background(CtCard.accentStrong),
+                                                    .padding(top = 4.dp)
+                                                    .size(6.dp)
+                                                    .background(CtLime)
+                                                    .border(1.dp, CtInk),
                                             )
                                             Spacer(Modifier.width(9.dp))
                                             Column(modifier = Modifier.weight(1f)) {
@@ -607,9 +628,9 @@ private fun CardActionButton(
     Box(
         modifier = Modifier
             .size(34.dp)
-            .clip(RoundedCornerShape(1.dp))
+            .clip(CtCutSmall)
             .background(background)
-            .border(1.dp, CtCard.borderStrong, RoundedCornerShape(1.dp))
+            .border(1.dp, CtInk, CtCutSmall)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -618,21 +639,69 @@ private fun CardActionButton(
 }
 
 @Composable
+private fun QuickGlyph(kind: Int, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = w * 0.11f
+        when (kind) {
+            0 -> {
+                // Envelope.
+                val left = w * 0.08f
+                val top = h * 0.2f
+                val right = w * 0.92f
+                val bottom = h * 0.8f
+                drawRect(tint, Offset(left, top), Size(right - left, bottom - top), style = Stroke(width = sw, join = StrokeJoin.Round))
+                drawLine(tint, Offset(left, top), Offset(w * 0.5f, h * 0.56f), sw, StrokeCap.Round)
+                drawLine(tint, Offset(right, top), Offset(w * 0.5f, h * 0.56f), sw, StrokeCap.Round)
+            }
+            1 -> {
+                // Phone handset on a 24-unit grid.
+                val p = Path().apply {
+                    moveTo(5f * w / 24, 3f * h / 24)
+                    lineTo(8f * w / 24, 3f * h / 24)
+                    lineTo(9.5f * w / 24, 7f * h / 24)
+                    lineTo(7.5f * w / 24, 8.5f * h / 24)
+                    cubicTo(8.5f * w / 24, 10.5f * h / 24, 10.5f * w / 24, 12.5f * h / 24, 12.5f * w / 24, 13.5f * h / 24)
+                    lineTo(14f * w / 24, 11.5f * h / 24)
+                    lineTo(18f * w / 24, 13f * h / 24)
+                    lineTo(18f * w / 24, 16f * h / 24)
+                    cubicTo(18f * w / 24, 17.1f * h / 24, 17.1f * w / 24, 18f * h / 24, 16f * w / 24, 18f * h / 24)
+                    cubicTo(9.5f * w / 24, 18f * h / 24, 3f * w / 24, 11.5f * h / 24, 3f * w / 24, 5f * h / 24)
+                    cubicTo(3f * w / 24, 3.9f * h / 24, 3.9f * w / 24, 3f * h / 24, 5f * w / 24, 3f * h / 24)
+                    close()
+                }
+                drawPath(p, tint)
+            }
+            2 -> {
+                // Share nodes.
+                val a = Offset(w * 0.25f, h * 0.5f)
+                val b = Offset(w * 0.75f, h * 0.22f)
+                val c = Offset(w * 0.75f, h * 0.78f)
+                drawLine(tint, a, b, sw, StrokeCap.Round)
+                drawLine(tint, a, c, sw, StrokeCap.Round)
+                listOf(a, b, c).forEach { drawCircle(tint, radius = w * 0.13f, center = it) }
+            }
+        }
+    }
+}
+
+@Composable
 private fun QuickAction(
     label: String,
-    symbol: String,
+    glyph: Int,
     primary: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val background = if (primary) CtMint else CtCard.surface
-    val foreground = if (primary) CtCard.onAccent else CtCard.text
+    val background = if (primary) CtInk else CtCard.surface
+    val foreground = if (primary) CtLime else CtCard.text
     Box(
         modifier = modifier
             .height(46.dp)
-            .clip(RoundedCornerShape(1.dp))
+            .clip(CtCutSmall)
             .background(background)
-            .border(1.dp, CtCard.borderStrong, RoundedCornerShape(1.dp))
+            .border(1.dp, CtInk, CtCutSmall)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -640,7 +709,7 @@ private fun QuickAction(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(symbol, color = foreground, fontSize = 16.sp)
+            QuickGlyph(kind = glyph, tint = foreground, modifier = Modifier.size(17.dp))
             Text(
                 label.uppercase(),
                 color = foreground,
@@ -674,8 +743,9 @@ private fun RecordSection(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(5.dp)
-                    .background(CtCard.accentStrong),
+                    .size(6.dp)
+                    .background(CtLime)
+                    .border(1.dp, CtInk),
             )
             Spacer(Modifier.width(7.dp))
             Text(
@@ -737,12 +807,14 @@ private fun ActionRow(
         if (action != null) {
             Box(
                 modifier = Modifier
-                    .border(1.dp, CtCard.borderStrong, RoundedCornerShape(1.dp))
+                    .clip(CtCutSmall)
+                    .background(CtLime)
+                    .border(1.dp, CtInk, CtCutSmall)
                     .padding(horizontal = 8.dp, vertical = 5.dp),
             ) {
                 Text(
                     action.uppercase(),
-                    color = CtCard.accentStrong,
+                    color = CtInk,
                     fontSize = 8.5.sp,
                     fontFamily = CtMono,
                     fontWeight = FontWeight.SemiBold,

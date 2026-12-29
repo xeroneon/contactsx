@@ -4,7 +4,7 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -18,26 +18,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xeroneon.contactsx.R
 
-/** Switchboard (Graphic Realism) palette — fixed across the ContactsX app. */
-val CtField = Color(0xFF05110F)
-val CtFieldHi = Color(0xFF081A17)
-val CtPanel = Color(0xFF0B211D)
-val CtPanelHi = Color(0xFF0F2B25)
-val CtRailLine = Color(0xFF21443D)
-val CtRailStrong = Color(0xFF35605A)
-val CtLine = Color(0xFF1D3D36)
-val CtMint = Color(0xFF5CF2D6)
-val CtMintHi = Color(0xFF8FF7E3)
-val CtMintDeep = Color(0xFF0E7668)
-val CtAmber = Color(0xFFFFB020)
-val CtCoral = Color(0xFFFF6A4A)
-val CtCardBg = Color(0xFFEDE6D2)
-val CtCardHi = Color(0xFFF8F3E5)
-val CtCardDim = Color(0xFFC8BDA2)
-val CtCardLine = Color(0xFFB9AE92)
-val CtCardInk = Color(0xFF0B1614)
-val CtCardMuted = Color(0xFF3F514B)
-val CtCardSubtle = Color(0xFF53645F)
+/** Paper Signal palette — shared with MailX (warm paper, carbon ink, acid lime). */
+val CtPaper = Color(0xFFF2F0E8)
+val CtPaperHi = Color(0xFFFBFAF4)
+val CtPaperDim = Color(0xFFE6E3D7)
+val CtInk = Color(0xFF0A0B09)
+val CtLime = Color(0xFFC8FF14)
+val CtLimeDeep = Color(0xFF9AC400)
+
+val CtField = CtPaper
+val CtFieldHi = CtPaperHi
+val CtPanel = CtPaperDim
+val CtPanelHi = Color(0xFFDDD9CB)
+val CtRailLine = Color(0x2E0A0B09)
+val CtRailStrong = Color(0x660A0B09)
+val CtLine = Color(0x1F0A0B09)
+val CtMint = CtLime
+val CtMintHi = Color(0xFFD8FF5C)
+val CtMintDeep = CtLimeDeep
+val CtAmber = Color(0xFF6F8500)
+val CtCoral = Color(0xFFC92F1C)
+val CtCardBg = CtPaperHi
+val CtCardHi = CtPaper
+val CtCardDim = CtPaperDim
+val CtCardLine = Color(0x2E0A0B09)
+val CtCardInk = CtInk
+val CtCardMuted = Color(0xFF43463E)
+val CtCardSubtle = Color(0xFF6E7168)
 
 val CtSans = FontFamily(
     Font(R.font.archivo, FontWeight.Normal),
@@ -57,9 +64,9 @@ val CtMono = FontFamily(
 val CtDisplay = FontFamily(Font(R.font.anton))
 
 /** Chamfer used on cards, buttons and pills. */
-val CtCut = CutCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 16.dp, bottomStart = 0.dp)
-val CtCutSmall = CutCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 9.dp, bottomStart = 0.dp)
-val CtCardCut = CutCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
+val CtCut = CutCornerShape(topStart = 0.dp, topEnd = 14.dp, bottomEnd = 0.dp, bottomStart = 14.dp)
+val CtCutSmall = CutCornerShape(topStart = 0.dp, topEnd = 9.dp, bottomEnd = 0.dp, bottomStart = 9.dp)
+val CtCardCut = CutCornerShape(topStart = 0.dp, topEnd = 6.dp, bottomEnd = 0.dp, bottomStart = 6.dp)
 
 @Immutable
 data class CtColors(
@@ -83,48 +90,48 @@ data class CtColors(
     val inputBg: Color,
 )
 
-/** Dark switchboard shell: deep teal field, mint signal, amber star. */
+/** Paper Signal shell — fixed light theme matching MailX. */
 val CtSwitchboard = CtColors(
-    dark = true,
-    bg = CtField,
-    surface = CtFieldHi,
-    surfaceRaised = CtPanel,
-    surfaceHover = CtPanelHi,
+    dark = false,
+    bg = CtPaper,
+    surface = CtPaperHi,
+    surfaceRaised = CtPaperDim,
+    surfaceHover = Color(0xFFDDD9CB),
     border = CtRailLine,
     borderStrong = CtRailStrong,
-    text = Color(0xFFE8EFE7),
-    textMuted = Color(0xFFA9C0B9),
-    textSubtle = Color(0xFF8EA8A1),
-    accent = CtMint,
-    accentStrong = CtMint,
-    accentSoft = Color(0x245CF2D6),
-    onAccent = CtField,
-    danger = CtCoral,
-    dangerSoft = Color(0x24FF6A4A),
-    success = CtMint,
-    inputBg = CtPanel,
+    text = CtInk,
+    textMuted = Color(0xFF43463E),
+    textSubtle = Color(0xFF6E7168),
+    accent = CtInk,
+    accentStrong = CtInk,
+    accentSoft = CtLime,
+    onAccent = CtLime,
+    danger = Color(0xFFC92F1C),
+    dangerSoft = Color(0xFFF6DCD4),
+    success = Color(0xFF3D6B2E),
+    inputBg = CtPaperHi,
 )
 
-/** Cream record card / modal surface — wrap card content in this palette. */
+/** Paper sheet / card surface — same Paper Signal values on ink-on-paper cards. */
 val CtCard = CtColors(
     dark = false,
-    bg = CtCardBg,
-    surface = CtCardHi,
-    surfaceRaised = CtCardHi,
-    surfaceHover = Color(0xFFE0D6BD),
+    bg = CtPaperHi,
+    surface = CtPaper,
+    surfaceRaised = CtPaperDim,
+    surfaceHover = Color(0xFFDDD9CB),
     border = CtCardLine,
-    borderStrong = CtCardInk,
-    text = CtCardInk,
+    borderStrong = CtRailStrong,
+    text = CtInk,
     textMuted = CtCardMuted,
     textSubtle = CtCardSubtle,
-    accent = CtMintDeep,
-    accentStrong = Color(0xFF0A6154),
-    accentSoft = Color(0x140B1614),
-    onAccent = CtField,
-    danger = Color(0xFFB5371E),
-    dangerSoft = Color(0xFFF6D8CE),
-    success = Color(0xFF0A6154),
-    inputBg = CtCardHi,
+    accent = CtInk,
+    accentStrong = CtInk,
+    accentSoft = CtLime,
+    onAccent = CtLime,
+    danger = Color(0xFFC92F1C),
+    dangerSoft = Color(0xFFF6DCD4),
+    success = Color(0xFF3D6B2E),
+    inputBg = CtPaperHi,
 )
 
 val CtDark = CtSwitchboard
@@ -143,9 +150,9 @@ private val CtTypography = Typography(
 )
 
 @Composable
-fun ContactsXTheme(theme: String = "switchboard", content: @Composable () -> Unit) {
+fun ContactsXTheme(theme: String = "paper", content: @Composable () -> Unit) {
     val colors = CtSwitchboard
-    val scheme = darkColorScheme(
+    val scheme = lightColorScheme(
         primary = colors.accent,
         onPrimary = colors.onAccent,
         background = colors.bg,

@@ -62,6 +62,10 @@ import dev.xeroneon.contactsx.ui.components.CtErrorBanner
 import dev.xeroneon.contactsx.ui.components.LogoMark
 import dev.xeroneon.contactsx.ui.theme.CtAmber
 import dev.xeroneon.contactsx.ui.theme.CtCard
+import dev.xeroneon.contactsx.ui.theme.CtCutSmall
+import dev.xeroneon.contactsx.ui.theme.CtDisplay
+import dev.xeroneon.contactsx.ui.theme.CtInk
+import dev.xeroneon.contactsx.ui.theme.CtLime
 import dev.xeroneon.contactsx.ui.theme.CtMono
 import dev.xeroneon.contactsx.ui.theme.CtSans
 import dev.xeroneon.contactsx.ui.theme.LocalCt
@@ -82,55 +86,84 @@ fun ContactsListScreen(controller: ContactsXController) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 8.dp),
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LogoMark(32.dp)
-                Spacer(Modifier.width(9.dp))
-                Column {
-                    Text("ContactsX", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Black, fontFamily = CtSans, letterSpacing = (-0.4).sp)
-                    Text("SWITCHBOARD / DIRECTORY", color = colors.textSubtle, fontSize = 8.sp, fontFamily = CtMono, letterSpacing = 1.sp)
+                LogoMark(42.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "CONTACTS",
+                        color = colors.text,
+                        fontSize = 29.sp,
+                        lineHeight = 30.sp,
+                        fontFamily = CtDisplay,
+                        letterSpacing = 0.4.sp,
+                    )
+                    Text(
+                        if (controller.pendingCount > 0) "${controller.pendingCount} QUEUED · OFFLINE" else "PAPER SIGNAL / DIRECTORY",
+                        color = colors.textSubtle,
+                        fontSize = 8.5.sp,
+                        fontFamily = CtMono,
+                        letterSpacing = 0.6.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Spacer(Modifier.weight(1f))
                 if (controller.loading) {
                     CircularProgressIndicator(
-                        color = colors.accentStrong,
+                        color = CtInk,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(6.dp))
                 }
-                if (controller.pendingCount > 0) {
-                    Text(
-                        "${controller.pendingCount} queued",
-                        color = colors.accentStrong,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = CtMono,
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                }
-                Text(
-                    if (selectionMode) "Cancel" else "Select",
-                    color = if (selectionMode) colors.textMuted else colors.accentStrong,
-                    fontSize = 10.sp,
-                    fontFamily = CtMono,
-                    fontWeight = FontWeight.SemiBold,
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(1.dp))
+                        .clip(CtCutSmall)
+                        .background(if (selectionMode) CtLime else colors.surface)
+                        .border(1.dp, CtInk, CtCutSmall)
                         .clickable {
                             selectionMode = !selectionMode
                             controller.clearSelection()
                         }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-                IconButton(onClick = { controller.refresh() }) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.textMuted)
+                        .padding(horizontal = 9.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        if (selectionMode) "CANCEL" else "SELECT",
+                        color = CtInk,
+                        fontSize = 9.sp,
+                        fontFamily = CtMono,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.6.sp,
+                    )
                 }
-                IconButton(onClick = { controller.openSettings() }) {
-                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = colors.textMuted)
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CtCutSmall)
+                        .background(colors.surface)
+                        .border(1.dp, CtInk, CtCutSmall)
+                        .clickable { controller.refresh() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = CtInk, modifier = Modifier.size(19.dp))
+                }
+                Spacer(Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CtCutSmall)
+                        .background(colors.surface)
+                        .border(1.dp, CtInk, CtCutSmall)
+                        .clickable { controller.openSettings() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = CtInk, modifier = Modifier.size(19.dp))
                 }
             }
+            Box(Modifier.fillMaxWidth().height(1.5.dp).background(CtInk))
 
             OutlinedTextField(
                 value = controller.query,
@@ -147,18 +180,18 @@ fun ContactsListScreen(controller: ContactsXController) {
                     null
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(1.dp),
-                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = dev.xeroneon.contactsx.ui.theme.CtSans, fontSize = 14.sp, color = colors.text),
+                shape = CtCutSmall,
+                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = CtMono, fontSize = 12.5.sp, color = colors.text),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.text,
                     unfocusedTextColor = colors.text,
                     focusedContainerColor = colors.surface,
                     unfocusedContainerColor = colors.surface,
-                    cursorColor = colors.accentStrong,
-                    focusedBorderColor = colors.accentStrong,
+                    cursorColor = CtInk,
+                    focusedBorderColor = CtInk,
                     unfocusedBorderColor = colors.borderStrong,
                     focusedPlaceholderColor = colors.textSubtle,
                     unfocusedPlaceholderColor = colors.textSubtle,
@@ -403,15 +436,15 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalCt.current
     Text(
         label.uppercase(),
-        color = if (selected) colors.onAccent else colors.textMuted,
+        color = if (selected) CtLime else colors.textMuted,
         fontSize = 9.sp,
         fontFamily = CtMono,
         letterSpacing = 0.4.sp,
-        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         modifier = Modifier
-            .clip(RoundedCornerShape(1.dp))
-            .background(if (selected) colors.accent else colors.surfaceRaised)
-            .border(1.dp, if (selected) colors.accent else colors.borderStrong, RoundedCornerShape(1.dp))
+            .clip(CtCutSmall)
+            .background(if (selected) CtInk else colors.surface)
+            .border(1.dp, if (selected) CtInk else colors.borderStrong, CtCutSmall)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     )
@@ -426,16 +459,16 @@ private fun ContactRow(
     selected: Boolean,
 ) {
     val shell = LocalCt.current
-    val colors = if (selected) CtCard else shell
+    val colors = shell
     val shared = contact.sharedBy != null
     val selectable = selectionMode && !shared
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp)
-            .clip(RoundedCornerShape(1.dp))
-            .background(if (selected) CtCard.bg else if (selectable && selected) shell.accentSoft else shell.surface)
-            .border(1.dp, if (selected) CtCard.borderStrong else if (selectable && selected) shell.accent else shell.surface, RoundedCornerShape(1.dp))
+            .clip(CtCutSmall)
+            .background(if (selected) CtLime else shell.surface)
+            .border(1.dp, if (selected) CtInk else colors.borderStrong, CtCutSmall)
             .clickable {
                 if (selectionMode && !shared) controller.toggleSelected(contact.id)
                 else controller.openContact(contact.id)

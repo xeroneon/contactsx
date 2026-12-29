@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="contactsx_window">#FF05110F</color>
-    <color name="ic_launcher_background">#FF05110F</color>
+    <color name="contactsx_window">#FFF2F0E8</color>
+    <color name="ic_launcher_background">#FFF2F0E8</color>
 </resources>

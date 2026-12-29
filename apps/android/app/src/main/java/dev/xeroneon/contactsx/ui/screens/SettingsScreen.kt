@@ -503,7 +503,7 @@ fun SettingsScreen(controller: ContactsXController) {
             )
 
             Text(
-                "ContactsX Android ${ContactsXController.APP_VERSION} · contact card logo on teal",
+                "ContactsX Android ${ContactsXController.APP_VERSION} · Paper Signal",
                 color = colors.textSubtle,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp),

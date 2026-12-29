@@ -63,6 +63,10 @@ import dev.xeroneon.contactsx.ui.PhotoChange
 import dev.xeroneon.contactsx.ui.components.CtErrorBanner
 import dev.xeroneon.contactsx.ui.components.CtPrimaryButton
 import dev.xeroneon.contactsx.ui.components.CtTextField
+import dev.xeroneon.contactsx.ui.theme.CtAmber
+import dev.xeroneon.contactsx.ui.theme.CtInk
+import dev.xeroneon.contactsx.ui.theme.CtLime
+import dev.xeroneon.contactsx.ui.theme.CtPaperHi
 import dev.xeroneon.contactsx.ui.theme.CtCard
 import dev.xeroneon.contactsx.ui.theme.CtCut
 import dev.xeroneon.contactsx.ui.theme.CtMono
@@ -281,19 +285,22 @@ fun ContactEditScreen(controller: ContactsXController) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(CtInk)
                 .statusBarsPadding()
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { if (!busy) controller.closeEditor() }) {
-                Icon(Icons.Default.Close, contentDescription = "Cancel", tint = colors.text)
+                Icon(Icons.Default.Close, contentDescription = "Cancel", tint = CtPaperHi)
             }
+            Box(Modifier.size(7.dp).background(CtLime))
+            Spacer(Modifier.width(8.dp))
             Text(
                 if (base == null) "NEW / CONTACT" else "EDIT / RECORD",
-                color = colors.accent,
+                color = CtLime,
                 fontSize = 9.sp,
                 fontFamily = CtMono,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 1.2.sp,
             )
             Spacer(Modifier.weight(1f))
@@ -301,14 +308,15 @@ fun ContactEditScreen(controller: ContactsXController) {
                 Icon(
                     Icons.Default.Star,
                     contentDescription = if (starred) "Unstar" else "Star",
-                    tint = if (starred) Color(0xFFFFB020) else colors.textMuted,
+                    tint = if (starred) CtLime else CtPaperHi.copy(alpha = 0.7f),
                 )
             }
             TextButton(onClick = { save() }, enabled = !busy) {
                 Text(
                     if (busy) "Saving…" else "Save",
-                    color = colors.accentStrong,
-                    fontWeight = FontWeight.SemiBold,
+                    color = CtLime,
+                    fontFamily = CtMono,
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }
@@ -391,7 +399,7 @@ fun ContactEditScreen(controller: ContactsXController) {
                             Icon(
                                 Icons.Default.Star,
                                 contentDescription = if (draft.primary) "Primary email" else "Make primary email",
-                                tint = if (draft.primary) Color(0xFFFACC15) else colors.textSubtle,
+                                tint = if (draft.primary) CtAmber else colors.textSubtle,
                             )
                         }
                         IconButton(onClick = { emails.removeAt(index) }) {
@@ -433,7 +441,7 @@ fun ContactEditScreen(controller: ContactsXController) {
                             Icon(
                                 Icons.Default.Star,
                                 contentDescription = if (draft.primary) "Primary phone" else "Make primary phone",
-                                tint = if (draft.primary) Color(0xFFFACC15) else colors.textSubtle,
+                                tint = if (draft.primary) CtAmber else colors.textSubtle,
                             )
                         }
                         IconButton(onClick = { phones.removeAt(index) }) {
@@ -471,7 +479,7 @@ fun ContactEditScreen(controller: ContactsXController) {
                                 Icon(
                                     Icons.Default.Star,
                                     contentDescription = if (draft.primary) "Primary address" else "Make primary address",
-                                    tint = if (draft.primary) Color(0xFFFACC15) else colors.textSubtle,
+                                    tint = if (draft.primary) CtAmber else colors.textSubtle,
                                 )
                             }
                             IconButton(onClick = { addresses.removeAt(index) }) {

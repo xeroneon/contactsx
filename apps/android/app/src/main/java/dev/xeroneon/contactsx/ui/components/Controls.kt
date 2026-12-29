@@ -67,32 +67,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * The ContactsX mark drawn from the same 108-unit geometry as
- * docs/icon-concepts/generate.py (teal plate + white contact-card glyph).
+ * Paper Signal mark: warm paper plate + acid-lime wedge + carbon-ink slab
+ * holding a cream contact card with lime tab and punched holes.
  */
 @Composable
 fun LogoMark(size: Dp = 64.dp) {
-    Canvas(Modifier.size(size)) {
+    Canvas(Modifier.size(size).clip(RoundedCornerShape(size * 0.2f))) {
         val s = this.size.minDimension
         val u = s / 108f
-        // Deep teal field with rounded web tile corners.
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF0E3B35), Color(0xFF05110F)),
-                start = Offset.Zero,
-                end = Offset(s, s),
-            ),
-            topLeft = Offset.Zero,
-            size = Size(s, s),
-            cornerRadius = CornerRadius(s * 0.18f, s * 0.18f),
-        )
-        drawRoundRect(
-            color = Color(0x595CF2D6),
-            topLeft = Offset(1.5f * u, 1.5f * u),
-            size = Size(s - 3f * u, s - 3f * u),
-            cornerRadius = CornerRadius(s * 0.16f, s * 0.16f),
-            style = Stroke(width = 1.5f * u),
-        )
         fun poly(points: List<Pair<Float, Float>>, color: Color, stroke: Color? = null, sw: Float = 0f) {
             val path = Path().apply {
                 moveTo(points[0].first * u, points[0].second * u)
@@ -102,35 +84,46 @@ fun LogoMark(size: Dp = 64.dp) {
             drawPath(path, color)
             if (stroke != null) drawPath(path, stroke, style = Stroke(width = sw * u, join = StrokeJoin.Round))
         }
-        // Mint hard shadow behind the index card.
-        poly(listOf(37f to 40f, 77f to 40f, 77f to 66f, 65f to 78f, 37f to 78f), Color(0xFF5CF2D6))
-        // Mint index tab.
-        poly(listOf(38f to 30f, 57f to 30f, 61f to 34f, 61f to 37f, 38f to 37f), Color(0xFF5CF2D6), Color(0xFF0B1614), 1.6f)
-        // Cream card with clipped bottom-right corner.
-        poly(listOf(34f to 37f, 74f to 37f, 74f to 63f, 62f to 75f, 34f to 75f), Color(0xFFEDE6D2), Color(0xFF0B1614), 1.8f)
-        drawLine(Color(0xFFF8F3E5), Offset(34f * u, 41f * u), Offset(74f * u, 41f * u), 1.2f * u)
-        // Punched holes.
-        listOf(38.2f to 45f, 38.2f to 54f, 38.2f to 63f).forEach { (hx, hy) ->
-            drawCircle(Color(0xFF0B1614), radius = 1.15f * u, center = Offset(hx * u, hy * u))
+        // Warm paper plate.
+        drawRect(Color(0xFFF2F0E8))
+        // Acid-lime diagonal wedge.
+        val wedge = Path().apply {
+            moveTo(108f * u, 0f)
+            lineTo(108f * u, 108f * u)
+            lineTo(0f, 108f * u)
+            close()
         }
-        val ink = Color(0xFF0B1614)
-        val glyphStroke = Stroke(width = 3.1f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawPath(wedge, Color(0xFFC8FF14))
+        // Carbon-ink chamfered slab.
+        poly(
+            listOf(40f to 26f, 68f to 26f, 82f to 40f, 82f to 68f, 68f to 82f, 40f to 82f, 26f to 68f, 26f to 40f),
+            Color(0xFF0A0B09),
+        )
+        // Cream contact card with clipped bottom-right corner.
+        poly(listOf(38f to 36f, 70f to 36f, 70f to 61f, 63f to 68f, 38f to 68f), Color(0xFFFBFAF4))
+        val ink = Color(0xFF0A0B09)
+        val glyphStroke = Stroke(width = 2.8f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
         // Shoulders.
         val shoulders = Path().apply {
-            moveTo(41f * u, 67f * u)
-            lineTo(41f * u, 63f * u)
-            quadraticBezierTo(41f * u, 58f * u, 47f * u, 58f * u)
-            quadraticBezierTo(53f * u, 58f * u, 53f * u, 63f * u)
-            lineTo(53f * u, 67f * u)
+            moveTo(42f * u, 64f * u)
+            lineTo(42f * u, 61f * u)
+            quadraticBezierTo(42f * u, 55f * u, 48f * u, 55f * u)
+            quadraticBezierTo(54f * u, 55f * u, 54f * u, 61f * u)
+            lineTo(54f * u, 64f * u)
         }
         drawPath(shoulders, ink, style = glyphStroke)
         // Head.
-        drawCircle(ink, radius = 4.4f * u, center = Offset(47f * u, 50.5f * u), style = Stroke(width = 3.1f * u))
+        drawCircle(ink, radius = 4f * u, center = Offset(48f * u, 47f * u), style = Stroke(width = 2.8f * u))
         // Text lines.
-        drawLine(ink, Offset(59f * u, 48f * u), Offset(71f * u, 48f * u), 3.1f * u, StrokeCap.Round)
-        drawLine(ink, Offset(59f * u, 57f * u), Offset(67.5f * u, 57f * u), 3.1f * u, StrokeCap.Round)
-        // Amber signal dot.
-        drawCircle(Color(0xFFFFB020), radius = 1.3f * u, center = Offset(36.8f * u, 71.8f * u))
+        drawLine(ink, Offset(58f * u, 45f * u), Offset(67f * u, 45f * u), 2.8f * u, StrokeCap.Round)
+        drawLine(ink, Offset(58f * u, 53f * u), Offset(64f * u, 53f * u), 2.8f * u, StrokeCap.Round)
+        // Lime seal sticker with ink plus.
+        val seal = Offset(70f * u, 70f * u)
+        val sealR = 6f * u
+        drawCircle(Color(0xFFC8FF14), radius = sealR, center = seal)
+        drawCircle(ink, radius = sealR, center = seal, style = Stroke(width = 1.5f * u))
+        drawLine(ink, Offset(seal.x - 2.5f * u, seal.y), Offset(seal.x + 2.5f * u, seal.y), 2f * u, StrokeCap.Round)
+        drawLine(ink, Offset(seal.x, seal.y - 2.5f * u), Offset(seal.x, seal.y + 2.5f * u), 2f * u, StrokeCap.Round)
     }
 }
 
@@ -184,15 +177,15 @@ fun CtAvatar(
         }
     }
     val colors = LocalCt.current
-    val boxBg = if (colors.dark) Color(0xFF12312B) else colors.accent
-    val boxInk = if (colors.dark) Color(0xFFDFF2EC) else colors.onAccent
-    val boxBorder = if (colors.dark) Color(0xFF2A544C) else colors.borderStrong
+    val boxBg = Color(0xFF0A0B09)
+    val boxInk = Color(0xFFC8FF14)
+    val boxBorder = Color(0xFF0A0B09)
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(2.dp))
+            .clip(CtCutSmall)
             .background(if (bitmap != null) colors.surfaceRaised else boxBg)
-            .border(1.dp, boxBorder, RoundedCornerShape(2.dp)),
+            .border(1.dp, boxBorder, CtCutSmall),
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
@@ -237,10 +230,19 @@ fun CtTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label, fontFamily = CtMono, fontSize = 10.5.sp, letterSpacing = 0.5.sp) },
-        placeholder = placeholder?.let { { Text(it, fontFamily = CtSans, fontSize = 14.sp) } },
+        label = {
+            Text(
+                label.uppercase(),
+                fontFamily = CtMono,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.1.sp,
+                modifier = Modifier.background(colors.inputBg).padding(horizontal = 4.dp),
+            )
+        },
+        placeholder = placeholder?.let { { Text(it, fontFamily = CtSans, fontSize = 13.sp, color = colors.textSubtle) } },
         textStyle = androidx.compose.ui.text.TextStyle(fontFamily = CtSans, fontSize = 14.sp, color = colors.text),
-        shape = RoundedCornerShape(1.dp),
+        shape = CtCutSmall,
         singleLine = singleLine,
         minLines = minLines,
         enabled = enabled,
@@ -273,15 +275,16 @@ fun CtTextField(
             focusedContainerColor = colors.inputBg,
             unfocusedContainerColor = colors.inputBg,
             disabledContainerColor = colors.inputBg,
-            cursorColor = colors.accentStrong,
-            focusedBorderColor = colors.accentStrong,
+            cursorColor = colors.text,
+            focusedBorderColor = colors.text,
             unfocusedBorderColor = colors.borderStrong,
             disabledBorderColor = colors.border,
             focusedPlaceholderColor = colors.textSubtle,
             unfocusedPlaceholderColor = colors.textSubtle,
             disabledPlaceholderColor = colors.textSubtle,
-            focusedLabelColor = colors.accentStrong,
-            unfocusedLabelColor = colors.textMuted,
+            focusedLabelColor = colors.text,
+            unfocusedLabelColor = colors.textSubtle,
+            disabledLabelColor = colors.textSubtle,
             errorBorderColor = colors.danger,
             errorLabelColor = colors.danger,
         ),
@@ -317,7 +320,14 @@ fun CtPrimaryButton(
             )
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, fontFamily = CtMono, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+        Text(
+            text.uppercase(),
+            color = colors.onAccent,
+            fontFamily = CtMono,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.3.sp,
+        )
     }
 }
 
@@ -332,16 +342,23 @@ fun CtOutlineButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier,
+        modifier = modifier.border(1.dp, colors.borderStrong, CtCutSmall),
         shape = CtCutSmall,
         colors = ButtonDefaults.buttonColors(
-            containerColor = colors.surfaceRaised,
+            containerColor = colors.surface,
             contentColor = colors.text,
-            disabledContainerColor = colors.surfaceRaised,
+            disabledContainerColor = colors.surface,
             disabledContentColor = colors.textSubtle,
         ),
     ) {
-        Text(text, fontFamily = CtMono, fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
+        Text(
+            text.uppercase(),
+            color = colors.text,
+            fontFamily = CtMono,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp,
+        )
     }
 }
 
@@ -351,9 +368,9 @@ fun CtErrorBanner(message: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(1.dp))
+            .clip(CtCutSmall)
             .background(colors.dangerSoft)
-            .border(1.dp, colors.danger.copy(alpha = 0.45f), RoundedCornerShape(1.dp))
+            .border(1.dp, colors.danger, CtCutSmall)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Text(message, color = colors.danger, fontSize = 12.sp)
@@ -365,9 +382,9 @@ fun CtLabelPill(name: String, colorHex: String, modifier: Modifier = Modifier) {
     val colors = LocalCt.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(1.dp))
-            .background(if (colors.dark) colors.surface else colors.text)
-            .border(1.dp, if (colors.dark) colors.border else colors.text, RoundedCornerShape(1.dp))
+            .clip(CtCutSmall)
+            .background(colors.accentSoft)
+            .border(1.dp, colors.borderStrong, CtCutSmall)
             .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -380,9 +397,10 @@ fun CtLabelPill(name: String, colorHex: String, modifier: Modifier = Modifier) {
         )
         Text(
             name.uppercase(),
-            color = if (colors.dark) colors.accent else colors.accent,
+            color = colors.text,
             fontSize = 9.sp,
             fontFamily = CtMono,
+            fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.5.sp,
         )
     }
