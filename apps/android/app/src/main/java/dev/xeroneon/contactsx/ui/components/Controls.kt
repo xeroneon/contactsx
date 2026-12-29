@@ -3,6 +3,7 @@ package dev.xeroneon.contactsx.ui.components
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Image
 import dev.xeroneon.contactsx.data.PhotoCache
 import dev.xeroneon.contactsx.domain.ContactRules
+import dev.xeroneon.contactsx.ui.theme.CtCut
+import dev.xeroneon.contactsx.ui.theme.CtCutSmall
+import dev.xeroneon.contactsx.ui.theme.CtDisplay
+import dev.xeroneon.contactsx.ui.theme.CtMono
+import dev.xeroneon.contactsx.ui.theme.CtSans
 import dev.xeroneon.contactsx.ui.theme.LocalCt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -68,46 +74,63 @@ import kotlinx.coroutines.withContext
 fun LogoMark(size: Dp = 64.dp) {
     Canvas(Modifier.size(size)) {
         val s = this.size.minDimension
-        val r = s * 18f / 64f
+        val u = s / 108f
+        // Deep teal field with rounded web tile corners.
         drawRoundRect(
             brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF5EEAD4), Color(0xFF14B8A6), Color(0xFF0D9488)),
+                colors = listOf(Color(0xFF0E3B35), Color(0xFF05110F)),
                 start = Offset.Zero,
                 end = Offset(s, s),
             ),
             topLeft = Offset.Zero,
             size = Size(s, s),
-            cornerRadius = CornerRadius(r, r),
+            cornerRadius = CornerRadius(s * 0.18f, s * 0.18f),
         )
-        val u = s / 108f
-        val stroke = Stroke(width = 4f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        // Card outline x30..78, y38..70, r7
         drawRoundRect(
-            color = Color.White,
-            topLeft = Offset(30f * u, 38f * u),
-            size = Size(48f * u, 32f * u),
-            cornerRadius = CornerRadius(7f * u, 7f * u),
-            style = stroke,
+            color = Color(0x595CF2D6),
+            topLeft = Offset(1.5f * u, 1.5f * u),
+            size = Size(s - 3f * u, s - 3f * u),
+            cornerRadius = CornerRadius(s * 0.16f, s * 0.16f),
+            style = Stroke(width = 1.5f * u),
         )
-        // Head circle centre (41.5, 49.5) r 4.5
-        drawCircle(
-            color = Color.White,
-            radius = 4.5f * u,
-            center = Offset(41.5f * u, 49.5f * u),
-            style = stroke,
-        )
-        // Shoulders open rounded-top box x34..49, y56.5..64
-        val shoulders = Path().apply {
-            moveTo(34f * u, 64f * u)
-            lineTo(34f * u, 62f * u)
-            quadraticBezierTo(34f * u, 56.5f * u, 39.5f * u, 56.5f * u)
-            lineTo(43.5f * u, 56.5f * u)
-            quadraticBezierTo(49f * u, 56.5f * u, 49f * u, 62f * u)
-            lineTo(49f * u, 64f * u)
+        fun poly(points: List<Pair<Float, Float>>, color: Color, stroke: Color? = null, sw: Float = 0f) {
+            val path = Path().apply {
+                moveTo(points[0].first * u, points[0].second * u)
+                for (i in 1 until points.size) lineTo(points[i].first * u, points[i].second * u)
+                close()
+            }
+            drawPath(path, color)
+            if (stroke != null) drawPath(path, stroke, style = Stroke(width = sw * u, join = StrokeJoin.Round))
         }
-        drawPath(shoulders, Color.White, style = stroke)
-        drawLine(Color.White, Offset(54f * u, 47.5f * u), Offset(72f * u, 47.5f * u), 4f * u, StrokeCap.Round)
-        drawLine(Color.White, Offset(54f * u, 56.5f * u), Offset(66f * u, 56.5f * u), 4f * u, StrokeCap.Round)
+        // Mint hard shadow behind the index card.
+        poly(listOf(37f to 40f, 77f to 40f, 77f to 66f, 65f to 78f, 37f to 78f), Color(0xFF5CF2D6))
+        // Mint index tab.
+        poly(listOf(38f to 30f, 57f to 30f, 61f to 34f, 61f to 37f, 38f to 37f), Color(0xFF5CF2D6), Color(0xFF0B1614), 1.6f)
+        // Cream card with clipped bottom-right corner.
+        poly(listOf(34f to 37f, 74f to 37f, 74f to 63f, 62f to 75f, 34f to 75f), Color(0xFFEDE6D2), Color(0xFF0B1614), 1.8f)
+        drawLine(Color(0xFFF8F3E5), Offset(34f * u, 41f * u), Offset(74f * u, 41f * u), 1.2f * u)
+        // Punched holes.
+        listOf(38.2f to 45f, 38.2f to 54f, 38.2f to 63f).forEach { (hx, hy) ->
+            drawCircle(Color(0xFF0B1614), radius = 1.15f * u, center = Offset(hx * u, hy * u))
+        }
+        val ink = Color(0xFF0B1614)
+        val glyphStroke = Stroke(width = 3.1f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        // Shoulders.
+        val shoulders = Path().apply {
+            moveTo(41f * u, 67f * u)
+            lineTo(41f * u, 63f * u)
+            quadraticBezierTo(41f * u, 58f * u, 47f * u, 58f * u)
+            quadraticBezierTo(53f * u, 58f * u, 53f * u, 63f * u)
+            lineTo(53f * u, 67f * u)
+        }
+        drawPath(shoulders, ink, style = glyphStroke)
+        // Head.
+        drawCircle(ink, radius = 4.4f * u, center = Offset(47f * u, 50.5f * u), style = Stroke(width = 3.1f * u))
+        // Text lines.
+        drawLine(ink, Offset(59f * u, 48f * u), Offset(71f * u, 48f * u), 3.1f * u, StrokeCap.Round)
+        drawLine(ink, Offset(59f * u, 57f * u), Offset(67.5f * u, 57f * u), 3.1f * u, StrokeCap.Round)
+        // Amber signal dot.
+        drawCircle(Color(0xFFFFB020), radius = 1.3f * u, center = Offset(36.8f * u, 71.8f * u))
     }
 }
 
@@ -161,11 +184,15 @@ fun CtAvatar(
         }
     }
     val colors = LocalCt.current
+    val boxBg = if (colors.dark) Color(0xFF12312B) else colors.accent
+    val boxInk = if (colors.dark) Color(0xFFDFF2EC) else colors.onAccent
+    val boxBorder = if (colors.dark) Color(0xFF2A544C) else colors.borderStrong
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(if (bitmap != null) colors.surfaceRaised else Color(ContactRules.avatarColor(name))),
+            .clip(RoundedCornerShape(2.dp))
+            .background(if (bitmap != null) colors.surfaceRaised else boxBg)
+            .border(1.dp, boxBorder, RoundedCornerShape(2.dp)),
         contentAlignment = Alignment.Center,
     ) {
         if (bitmap != null) {
@@ -178,9 +205,11 @@ fun CtAvatar(
         } else {
             Text(
                 ContactRules.initials(name),
-                color = Color.White,
-                fontSize = (size.value * 0.34f).sp,
-                fontWeight = FontWeight.SemiBold,
+                color = boxInk,
+                fontFamily = CtSans,
+                fontSize = (size.value * 0.36f).sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-0.5).sp,
             )
         }
     }
@@ -208,8 +237,10 @@ fun CtTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it) } },
+        label = { Text(label, fontFamily = CtMono, fontSize = 10.5.sp, letterSpacing = 0.5.sp) },
+        placeholder = placeholder?.let { { Text(it, fontFamily = CtSans, fontSize = 14.sp) } },
+        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = CtSans, fontSize = 14.sp, color = colors.text),
+        shape = RoundedCornerShape(1.dp),
         singleLine = singleLine,
         minLines = minLines,
         enabled = enabled,
@@ -235,7 +266,6 @@ fun CtTextField(
         } else {
             null
         },
-        shape = RoundedCornerShape(12.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = colors.text,
             unfocusedTextColor = colors.text,
@@ -247,6 +277,9 @@ fun CtTextField(
             focusedBorderColor = colors.accentStrong,
             unfocusedBorderColor = colors.borderStrong,
             disabledBorderColor = colors.border,
+            focusedPlaceholderColor = colors.textSubtle,
+            unfocusedPlaceholderColor = colors.textSubtle,
+            disabledPlaceholderColor = colors.textSubtle,
             focusedLabelColor = colors.accentStrong,
             unfocusedLabelColor = colors.textMuted,
             errorBorderColor = colors.danger,
@@ -268,7 +301,7 @@ fun CtPrimaryButton(
         onClick = onClick,
         enabled = enabled && !busy,
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = CtCutSmall,
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.accent,
             contentColor = colors.onAccent,
@@ -284,7 +317,7 @@ fun CtPrimaryButton(
             )
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, fontWeight = FontWeight.SemiBold)
+        Text(text, fontFamily = CtMono, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
     }
 }
 
@@ -300,7 +333,7 @@ fun CtOutlineButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = CtCutSmall,
         colors = ButtonDefaults.buttonColors(
             containerColor = colors.surfaceRaised,
             contentColor = colors.text,
@@ -308,7 +341,7 @@ fun CtOutlineButton(
             disabledContentColor = colors.textSubtle,
         ),
     ) {
-        Text(text, fontWeight = FontWeight.Medium)
+        Text(text, fontFamily = CtMono, fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp)
     }
 }
 
@@ -318,11 +351,12 @@ fun CtErrorBanner(message: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(1.dp))
             .background(colors.dangerSoft)
+            .border(1.dp, colors.danger.copy(alpha = 0.45f), RoundedCornerShape(1.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(message, color = colors.danger, fontSize = 13.sp)
+        Text(message, color = colors.danger, fontSize = 12.sp)
     }
 }
 
@@ -331,19 +365,26 @@ fun CtLabelPill(name: String, colorHex: String, modifier: Modifier = Modifier) {
     val colors = LocalCt.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(colors.surfaceHover)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+            .clip(RoundedCornerShape(1.dp))
+            .background(if (colors.dark) colors.surface else colors.text)
+            .border(1.dp, if (colors.dark) colors.border else colors.text, RoundedCornerShape(1.dp))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
             Modifier
-                .size(8.dp)
-                .clip(CircleShape)
+                .size(6.dp)
+                .clip(RoundedCornerShape(1.dp))
                 .background(Color(ContactRules.parseHexColor(colorHex))),
         )
-        Text(name, color = colors.text, fontSize = 12.sp)
+        Text(
+            name.uppercase(),
+            color = if (colors.dark) colors.accent else colors.accent,
+            fontSize = 9.sp,
+            fontFamily = CtMono,
+            letterSpacing = 0.5.sp,
+        )
     }
 }
 
@@ -353,16 +394,18 @@ fun CtSectionCard(title: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(1.dp))
             .background(colors.surfaceRaised)
-            .padding(16.dp),
+            .border(1.dp, colors.border, RoundedCornerShape(1.dp))
+            .padding(15.dp),
     ) {
         Text(
             title.uppercase(),
             color = colors.textSubtle,
-            fontSize = 11.sp,
+            fontSize = 9.sp,
+            fontFamily = CtMono,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = 1.sp,
         )
         Spacer(Modifier.height(10.dp))
         content()

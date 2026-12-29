@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +61,10 @@ import dev.xeroneon.contactsx.ui.components.CtAvatar
 import dev.xeroneon.contactsx.ui.components.CtErrorBanner
 import dev.xeroneon.contactsx.ui.components.CtLabelPill
 import dev.xeroneon.contactsx.ui.components.CtSectionCard
+import dev.xeroneon.contactsx.ui.theme.CtCard
+import dev.xeroneon.contactsx.ui.theme.CtCut
+import dev.xeroneon.contactsx.ui.theme.CtMono
+import dev.xeroneon.contactsx.ui.theme.CtSans
 import dev.xeroneon.contactsx.ui.theme.LocalCt
 import kotlinx.coroutines.launch
 
@@ -135,7 +141,7 @@ fun ContactDetailScreen(controller: ContactsXController) {
             IconButton(onClick = { controller.closeDetail() }) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.text)
             }
-            Text("Contact", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("RECORD / CONTACT", color = colors.accent, fontSize = 9.sp, fontFamily = CtMono, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
             Spacer(Modifier.weight(1f))
             val readOnly = contact.sharedBy != null
             if (!readOnly) {
@@ -143,7 +149,7 @@ fun ContactDetailScreen(controller: ContactsXController) {
                     Icon(
                         Icons.Default.Star,
                         contentDescription = if (contact.starred) "Unstar" else "Star",
-                        tint = if (contact.starred) Color(0xFFFACC15) else colors.textMuted,
+                        tint = if (contact.starred) Color(0xFFFFB020) else colors.textMuted,
                     )
                 }
             }
@@ -164,20 +170,31 @@ fun ContactDetailScreen(controller: ContactsXController) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 24.dp),
         ) {
+            CompositionLocalProvider(LocalCt provides CtCard) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CtCut)
+                    .background(CtCard.bg)
+                    .border(1.5.dp, CtCard.borderStrong, CtCut)
+                    .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             actionError?.let { CtErrorBanner(it) }
             contact.sharedBy?.let { owner ->
                 Text(
                     "Shared by $owner — read only",
-                    color = colors.textMuted,
-                    fontSize = 12.5.sp,
+                    color = CtCard.textMuted,
+                    fontSize = 11.sp,
+                    fontFamily = CtMono,
                 )
             }
             Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 CtAvatar(
@@ -200,9 +217,12 @@ fun ContactDetailScreen(controller: ContactsXController) {
                 Spacer(Modifier.height(12.dp))
                 Text(
                     contact.displayName.ifBlank { "Unnamed contact" },
-                    color = colors.text,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
+                    color = CtCard.text,
+                    fontSize = 28.sp,
+                    lineHeight = 32.sp,
+                    fontFamily = CtSans,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = (-0.5).sp,
                     textAlign = TextAlign.Center,
                 )
                 val role = listOf(contact.jobTitle, contact.company).filter { it.isNotBlank() }.joinToString(", ")
@@ -317,8 +337,10 @@ fun ContactDetailScreen(controller: ContactsXController) {
             }
             if (contact.notes.isNotBlank()) {
                 CtSectionCard("Notes") {
-                    Text(contact.notes, color = colors.text, fontSize = 14.sp, lineHeight = 21.sp)
+                    Text(contact.notes, color = CtCard.text, fontSize = 14.sp, lineHeight = 21.sp)
                 }
+            }
+            }
             }
         }
     }
@@ -347,9 +369,9 @@ fun ContactDetailScreen(controller: ContactsXController) {
             dismissButton = {
                 TextButton(enabled = !deleteBusy, onClick = { confirmDelete = false }) { Text("Cancel") }
             },
-            containerColor = colors.surface,
-            titleContentColor = colors.text,
-            textContentColor = colors.textMuted,
+            containerColor = CtCard.bg,
+            titleContentColor = CtCard.text,
+            textContentColor = CtCard.textMuted,
         )
     }
 }
@@ -360,14 +382,14 @@ private fun DetailRow(primary: String, secondary: String, onClick: (() -> Unit)?
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(1.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(primary, color = colors.text, fontSize = 14.5.sp)
+            Text(primary, color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
             if (secondary.isNotBlank()) {
-                Text(secondary, color = colors.textSubtle, fontSize = 12.sp)
+                Text(secondary.uppercase(), color = colors.textMuted, fontSize = 8.5.sp, fontFamily = CtMono, letterSpacing = 0.6.sp)
             }
         }
     }
@@ -377,7 +399,7 @@ private fun DetailRow(primary: String, secondary: String, onClick: (() -> Unit)?
 private fun DetailText(value: String, label: String) {
     val colors = LocalCt.current
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(value, color = colors.text, fontSize = 14.5.sp)
-        Text(label, color = colors.textSubtle, fontSize = 12.sp)
+        Text(value, color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(label.uppercase(), color = colors.textMuted, fontSize = 8.5.sp, fontFamily = CtMono, letterSpacing = 0.6.sp)
     }
 }

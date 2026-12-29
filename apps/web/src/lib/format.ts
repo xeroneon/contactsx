@@ -3,8 +3,21 @@ import type { ContactSummary } from '@contactsx/contract'
 export function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean)
   if (words.length === 0) return '?'
-  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase()
-  return `${words[0]![0] ?? ''}${words[words.length - 1]![0] ?? ''}`.toUpperCase()
+  const letterOf = (word: string) => {
+    const clean = word.replace(/[^\p{L}\p{N}]/gu, '')
+    return clean.charAt(0) || ''
+  }
+  if (words.length === 1) {
+    const clean = words[0]!.replace(/[^\p{L}\p{N}]/gu, '')
+    return (clean.slice(0, 2) || '?').toUpperCase()
+  }
+  const first = letterOf(words[0]!)
+  let last = ''
+  for (let i = words.length - 1; i > 0; i--) {
+    last = letterOf(words[i]!)
+    if (last) break
+  }
+  return `${first}${last || first}`.toUpperCase()
 }
 
 export function sortKeyOf(name: string): string {
@@ -22,16 +35,14 @@ export function initialOf(name: string): string {
 }
 
 const AVATAR_COLORS = [
-  '#14b8a6',
-  '#0ea5e9',
-  '#6366f1',
-  '#8b5cf6',
-  '#d946ef',
-  '#ec4899',
-  '#f97316',
-  '#eab308',
-  '#22c55e',
-  '#10b981',
+  '#12312b',
+  '#143c34',
+  '#0f3a33',
+  '#1a4a40',
+  '#12312b',
+  '#143c34',
+  '#0f3a33',
+  '#1a4a40',
 ]
 
 export function avatarColor(name: string): string {

@@ -60,7 +60,12 @@ import dev.xeroneon.contactsx.ui.ContactsXController
 import dev.xeroneon.contactsx.ui.components.CtAvatar
 import dev.xeroneon.contactsx.ui.components.CtErrorBanner
 import dev.xeroneon.contactsx.ui.components.LogoMark
+import dev.xeroneon.contactsx.ui.theme.CtAmber
+import dev.xeroneon.contactsx.ui.theme.CtCard
+import dev.xeroneon.contactsx.ui.theme.CtMono
+import dev.xeroneon.contactsx.ui.theme.CtSans
 import dev.xeroneon.contactsx.ui.theme.LocalCt
+import androidx.compose.runtime.CompositionLocalProvider
 
 @Composable
 fun ContactsListScreen(controller: ContactsXController) {
@@ -77,12 +82,15 @@ fun ContactsListScreen(controller: ContactsXController) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
+                    .padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LogoMark(30.dp)
+                LogoMark(32.dp)
                 Spacer(Modifier.width(9.dp))
-                Text("ContactsX", color = colors.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Column {
+                    Text("ContactsX", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Black, fontFamily = CtSans, letterSpacing = (-0.4).sp)
+                    Text("SWITCHBOARD / DIRECTORY", color = colors.textSubtle, fontSize = 8.sp, fontFamily = CtMono, letterSpacing = 1.sp)
+                }
                 Spacer(Modifier.weight(1f))
                 if (controller.loading) {
                     CircularProgressIndicator(
@@ -96,18 +104,20 @@ fun ContactsListScreen(controller: ContactsXController) {
                     Text(
                         "${controller.pendingCount} queued",
                         color = colors.accentStrong,
-                        fontSize = 11.5.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
+                        fontFamily = CtMono,
                         modifier = Modifier.padding(end = 4.dp),
                     )
                 }
                 Text(
                     if (selectionMode) "Cancel" else "Select",
                     color = if (selectionMode) colors.textMuted else colors.accentStrong,
-                    fontSize = 13.sp,
+                    fontSize = 10.sp,
+                    fontFamily = CtMono,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(1.dp))
                         .clickable {
                             selectionMode = !selectionMode
                             controller.clearSelection()
@@ -137,15 +147,16 @@ fun ContactsListScreen(controller: ContactsXController) {
                     null
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(1.dp),
+                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = dev.xeroneon.contactsx.ui.theme.CtSans, fontSize = 14.sp, color = colors.text),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 12.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = colors.text,
                     unfocusedTextColor = colors.text,
-                    focusedContainerColor = colors.inputBg,
-                    unfocusedContainerColor = colors.inputBg,
+                    focusedContainerColor = colors.surface,
+                    unfocusedContainerColor = colors.surface,
                     cursorColor = colors.accentStrong,
                     focusedBorderColor = colors.accentStrong,
                     unfocusedBorderColor = colors.borderStrong,
@@ -223,28 +234,30 @@ fun ContactsListScreen(controller: ContactsXController) {
                     val selected = (controller.filter as? ContactFilter.Label)?.labelId == label.id
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) colors.accentSoft else colors.surfaceRaised)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(if (selected) colors.accent else colors.surfaceRaised)
                             .border(
                                 1.dp,
-                                if (selected) colors.accent else colors.border,
-                                RoundedCornerShape(999.dp),
+                                if (selected) colors.accent else colors.borderStrong,
+                                RoundedCornerShape(1.dp),
                             )
                             .clickable { controller.applyFilter(ContactFilter.Label(label.id)) }
-                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                            .padding(horizontal = 9.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Box(
                             Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
+                                .size(7.dp)
+                                .clip(RoundedCornerShape(1.dp))
                                 .background(Color(ContactRules.parseHexColor(label.color))),
                         )
                         Text(
-                            label.name,
-                            color = if (selected) colors.accentStrong else colors.textMuted,
-                            fontSize = 13.sp,
+                            label.name.uppercase(),
+                            color = if (selected) colors.onAccent else colors.textMuted,
+                            fontSize = 9.sp,
+                            fontFamily = CtMono,
+                            letterSpacing = 0.4.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         )
                     }
@@ -256,7 +269,7 @@ fun ContactsListScreen(controller: ContactsXController) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 2.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(1.dp))
                         .background(colors.surfaceRaised)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
@@ -313,8 +326,10 @@ fun ContactsListScreen(controller: ContactsXController) {
                                 Text(
                                     group.letter,
                                     color = colors.accentStrong,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    fontFamily = CtMono,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 1.sp,
                                     modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 4.dp),
                                 )
                             }
@@ -339,15 +354,15 @@ fun ContactsListScreen(controller: ContactsXController) {
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(end = 18.dp, bottom = 18.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(1.dp))
                 .background(colors.accent)
                 .clickable { controller.startCreate() }
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Default.Add, contentDescription = null, tint = colors.onAccent)
-            Text("New contact", color = colors.onAccent, fontWeight = FontWeight.SemiBold)
+            Text("NEW CONTACT", color = colors.onAccent, fontFamily = CtMono, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
         }
     }
 
@@ -376,9 +391,9 @@ fun ContactsListScreen(controller: ContactsXController) {
             dismissButton = {
                 TextButton(onClick = { confirmBulkDelete = false }) { Text("Cancel") }
             },
-            containerColor = colors.surface,
-            titleContentColor = colors.text,
-            textContentColor = colors.textMuted,
+            containerColor = CtCard.bg,
+            titleContentColor = CtCard.text,
+            textContentColor = CtCard.textMuted,
         )
     }
 }
@@ -387,16 +402,18 @@ fun ContactsListScreen(controller: ContactsXController) {
 private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalCt.current
     Text(
-        label,
-        color = if (selected) colors.accentStrong else colors.textMuted,
-        fontSize = 13.sp,
+        label.uppercase(),
+        color = if (selected) colors.onAccent else colors.textMuted,
+        fontSize = 9.sp,
+        fontFamily = CtMono,
+        letterSpacing = 0.4.sp,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) colors.accentSoft else colors.surfaceRaised)
-            .border(1.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(999.dp))
+            .clip(RoundedCornerShape(1.dp))
+            .background(if (selected) colors.accent else colors.surfaceRaised)
+            .border(1.dp, if (selected) colors.accent else colors.borderStrong, RoundedCornerShape(1.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     )
 }
 
@@ -408,22 +425,25 @@ private fun ContactRow(
     selectionMode: Boolean,
     selected: Boolean,
 ) {
-    val colors = LocalCt.current
+    val shell = LocalCt.current
+    val colors = if (selected) CtCard else shell
     val shared = contact.sharedBy != null
     val selectable = selectionMode && !shared
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selectable && selected) colors.accentSoft else colors.surface)
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(1.dp))
+            .background(if (selected) CtCard.bg else if (selectable && selected) shell.accentSoft else shell.surface)
+            .border(1.dp, if (selected) CtCard.borderStrong else if (selectable && selected) shell.accent else shell.surface, RoundedCornerShape(1.dp))
             .clickable {
                 if (selectionMode && !shared) controller.toggleSelected(contact.id)
                 else controller.openContact(contact.id)
             }
-            .padding(start = if (selectable) 4.dp else 10.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = if (selectable) 4.dp else 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        CompositionLocalProvider(LocalCt provides colors) {
         if (selectable) {
             Checkbox(
                 checked = selected,
@@ -453,15 +473,15 @@ private fun ContactRow(
             Text(
                 contact.displayName.ifBlank { "Unnamed contact" } + if (shared) " · shared" else "",
                 color = colors.text,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 ContactRules.subtitle(contact),
                 color = colors.textMuted,
-                fontSize = 12.5.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -471,8 +491,8 @@ private fun ContactRow(
                 contact.labels.take(3).forEach { label ->
                     Box(
                         Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
+                            .size(6.dp)
+                            .clip(RoundedCornerShape(1.dp))
                             .background(Color(ContactRules.parseHexColor(label.color))),
                     )
                 }
@@ -484,10 +504,11 @@ private fun ContactRow(
                 Icon(
                     Icons.Default.Star,
                     contentDescription = if (contact.starred) "Unstar" else "Star",
-                    tint = if (contact.starred) Color(0xFFFACC15) else colors.textSubtle,
+                    tint = if (contact.starred) CtAmber else colors.textSubtle,
                     modifier = Modifier.size(19.dp),
                 )
             }
+        }
         }
     }
 }
@@ -534,8 +555,8 @@ private fun BulkLabelDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", color = colors.accentStrong) }
         },
-        containerColor = colors.surface,
-        titleContentColor = colors.text,
-        textContentColor = colors.textMuted,
+        containerColor = CtCard.bg,
+        titleContentColor = CtCard.text,
+        textContentColor = CtCard.textMuted,
     )
 }

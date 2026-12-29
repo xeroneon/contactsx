@@ -23,7 +23,7 @@ import { DetailPanel } from './DetailPanel'
 import { DuplicatesDialog } from './DuplicatesDialog'
 import { ImportDialog } from './ImportDialog'
 import { SettingsDialog } from './SettingsDialog'
-import { IconClose, IconDownload, IconEdit, IconMenu, IconMerge, IconMoon, IconPlus, IconSearch, IconSettings, IconStar, IconSun, IconTag, IconTrash, IconUndo, IconUpload, IconUsers } from './Icons'
+import { IconClose, IconDownload, IconEdit, IconMenu, IconMerge, IconPlus, IconSearch, IconSettings, IconStar, IconTag, IconTrash, IconUndo, IconUpload, IconUsers } from './Icons'
 
 type Filter =
   | { kind: 'all' }
@@ -52,14 +52,11 @@ export function AppShell({ user }: { user: { email: string; displayName: string;
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkLabelId, setBulkLabelId] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [lastDeleted, setLastDeleted] = useState<{ id: string; displayName: string } | null>(null)
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem('ct-theme')
-      if (saved === 'dark' || saved === 'light') setTheme(saved)
       const savedSort = window.localStorage.getItem('ct-sort')
       if (savedSort === 'name' || savedSort === 'first' || savedSort === 'last' || savedSort === 'company') {
         setSort(savedSort)
@@ -75,15 +72,6 @@ export function AppShell({ user }: { user: { email: string; displayName: string;
       // ignore
     }
   }, [sort])
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    try {
-      window.localStorage.setItem('ct-theme', theme)
-    } catch {
-      // ignore
-    }
-  }, [theme])
-
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 250)
     return () => window.clearTimeout(timer)
@@ -443,9 +431,6 @@ export function AppShell({ user }: { user: { email: string; displayName: string;
             <span className="ct-user-email" title={user.email}>{user.displayName || user.email}</span>
           </div>
           <div className="ct-user-actions">
-            <button type="button" className="ct-icon-btn" aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}>
-              {theme === 'dark' ? <IconSun /> : <IconMoon />}
-            </button>
             <button type="button" className="ct-icon-btn" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
               <IconSettings />
             </button>

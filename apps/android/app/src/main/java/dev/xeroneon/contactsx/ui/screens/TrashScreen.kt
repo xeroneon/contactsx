@@ -40,6 +40,8 @@ import dev.xeroneon.contactsx.data.TrashItemDto
 import dev.xeroneon.contactsx.ui.ContactsXController
 import dev.xeroneon.contactsx.ui.components.CtAvatar
 import dev.xeroneon.contactsx.ui.components.CtErrorBanner
+import dev.xeroneon.contactsx.ui.theme.CtCard
+import dev.xeroneon.contactsx.ui.theme.CtMono
 import dev.xeroneon.contactsx.ui.theme.LocalCt
 
 @Composable
@@ -62,7 +64,7 @@ fun TrashScreen(controller: ContactsXController) {
             IconButton(onClick = { controller.closeTrash() }) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.text)
             }
-            Text("Trash", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("TRASH / 30 DAYS", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             if (controller.trash.isNotEmpty()) {
                 TextButton(onClick = { confirmEmpty = true }) {
@@ -111,7 +113,7 @@ fun TrashScreen(controller: ContactsXController) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(1.dp))
                                 .background(colors.surface)
                                 .padding(start = 10.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,

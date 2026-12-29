@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -62,6 +63,9 @@ import dev.xeroneon.contactsx.ui.PhotoChange
 import dev.xeroneon.contactsx.ui.components.CtErrorBanner
 import dev.xeroneon.contactsx.ui.components.CtPrimaryButton
 import dev.xeroneon.contactsx.ui.components.CtTextField
+import dev.xeroneon.contactsx.ui.theme.CtCard
+import dev.xeroneon.contactsx.ui.theme.CtCut
+import dev.xeroneon.contactsx.ui.theme.CtMono
 import dev.xeroneon.contactsx.ui.theme.LocalCt
 import kotlinx.coroutines.launch
 
@@ -285,17 +289,19 @@ fun ContactEditScreen(controller: ContactsXController) {
                 Icon(Icons.Default.Close, contentDescription = "Cancel", tint = colors.text)
             }
             Text(
-                if (base == null) "New contact" else "Edit contact",
-                color = colors.text,
-                fontSize = 16.sp,
+                if (base == null) "NEW / CONTACT" else "EDIT / RECORD",
+                color = colors.accent,
+                fontSize = 9.sp,
+                fontFamily = CtMono,
                 fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.2.sp,
             )
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { starred = !starred }) {
                 Icon(
                     Icons.Default.Star,
                     contentDescription = if (starred) "Unstar" else "Star",
-                    tint = if (starred) Color(0xFFFACC15) else colors.textMuted,
+                    tint = if (starred) Color(0xFFFFB020) else colors.textMuted,
                 )
             }
             TextButton(onClick = { save() }, enabled = !busy) {
@@ -311,10 +317,20 @@ fun ContactEditScreen(controller: ContactsXController) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 40.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 28.dp),
         ) {
+          androidx.compose.runtime.CompositionLocalProvider(LocalCt provides CtCard) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CtCut)
+                    .background(CtCard.bg)
+                    .border(1.5.dp, CtCard.borderStrong, CtCut)
+                    .padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             error?.let { CtErrorBanner(it) }
 
             EditSection("Name") {
@@ -588,7 +604,7 @@ fun ContactEditScreen(controller: ContactsXController) {
                             Box(
                                 Modifier
                                     .size(8.dp)
-                                    .clip(RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(1.dp))
                                     .background(Color(dev.xeroneon.contactsx.domain.ContactRules.parseHexColor(label.color))),
                             )
                             Spacer(Modifier.width(8.dp))
@@ -614,6 +630,8 @@ fun ContactEditScreen(controller: ContactsXController) {
                 busy = busy,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
             )
+            }
+          }
         }
     }
 }
@@ -624,18 +642,19 @@ private fun EditSection(title: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(1.dp))
             .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(1.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
             title.uppercase(),
-            color = colors.textSubtle,
-            fontSize = 11.sp,
+            color = colors.textMuted,
+            fontSize = 9.sp,
+            fontFamily = CtMono,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = 1.sp,
         )
         content()
     }

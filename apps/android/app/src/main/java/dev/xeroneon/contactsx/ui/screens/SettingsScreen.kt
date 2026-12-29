@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -54,6 +55,9 @@ import dev.xeroneon.contactsx.ui.ContactsXController
 import dev.xeroneon.contactsx.ui.components.CtOutlineButton
 import dev.xeroneon.contactsx.ui.components.CtTextField
 import dev.xeroneon.contactsx.ui.components.LogoMark
+import dev.xeroneon.contactsx.ui.theme.CtCard
+import dev.xeroneon.contactsx.ui.theme.CtCut
+import dev.xeroneon.contactsx.ui.theme.CtMono
 import dev.xeroneon.contactsx.ui.theme.LocalCt
 import kotlinx.coroutines.launch
 
@@ -184,15 +188,16 @@ fun SettingsScreen(controller: ContactsXController) {
             IconButton(onClick = { controller.closeSettings() }) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.text)
             }
-            Text("Settings", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("SETTINGS / SYSTEM", color = colors.accent, fontSize = 9.sp, fontFamily = CtMono, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
         }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 32.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp)
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SettingsCard("Account") {
@@ -215,31 +220,11 @@ fun SettingsScreen(controller: ContactsXController) {
                 }
             }
 
-            SettingsCard("Appearance") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("system" to "System", "dark" to "Dark", "light" to "Light").forEach { (mode, label) ->
-                        val selected = controller.themeMode == mode
-                        Text(
-                            label,
-                            color = if (selected) colors.accentStrong else colors.textMuted,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (selected) colors.accentSoft else colors.surfaceHover)
-                                .border(1.dp, if (selected) colors.accent else colors.border, RoundedCornerShape(999.dp))
-                                .clickable { controller.setTheme(mode) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-            }
-
             SettingsCard("Data") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(1.dp))
                         .background(colors.surfaceRaised)
                         .clickable { controller.openTrash() }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -259,7 +244,7 @@ fun SettingsScreen(controller: ContactsXController) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(1.dp))
                         .background(colors.surfaceRaised)
                         .clickable { controller.openMerge() }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -313,7 +298,7 @@ fun SettingsScreen(controller: ContactsXController) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(1.dp))
                             .clickable {
                                 editingLabel = label
                                 editLabelName = label.name
@@ -573,9 +558,9 @@ fun SettingsScreen(controller: ContactsXController) {
                 }) { Text("Save", color = colors.accentStrong) }
             },
             dismissButton = { TextButton(onClick = { editingLabel = null }) { Text("Cancel") } },
-            containerColor = colors.surface,
-            titleContentColor = colors.text,
-            textContentColor = colors.textMuted,
+            containerColor = CtCard.bg,
+            titleContentColor = CtCard.text,
+            textContentColor = CtCard.textMuted,
         )
     }
 
@@ -594,9 +579,9 @@ fun SettingsScreen(controller: ContactsXController) {
                 }) { Text("Delete", color = colors.danger) }
             },
             dismissButton = { TextButton(onClick = { pendingDeleteLabel = null }) { Text("Cancel") } },
-            containerColor = colors.surface,
-            titleContentColor = colors.text,
-            textContentColor = colors.textMuted,
+            containerColor = CtCard.bg,
+            titleContentColor = CtCard.text,
+            textContentColor = CtCard.textMuted,
         )
     }
 }
@@ -607,18 +592,19 @@ private fun SettingsCard(title: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(1.dp))
             .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(1.dp))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             title.uppercase(),
-            color = colors.textSubtle,
-            fontSize = 11.sp,
+            color = colors.accentStrong,
+            fontSize = 9.sp,
+            fontFamily = CtMono,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = 1.sp,
         )
         content()
     }

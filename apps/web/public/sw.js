@@ -2,8 +2,8 @@
  * ContactsX offline shell + last-seen contact list cache.
  * Network-first everywhere; cached fallback when the box/tunnel is unreachable.
  */
-const SHELL_CACHE = 'contactsx-shell-v1'
-const RUNTIME_CACHE = 'contactsx-runtime-v1'
+const SHELL_CACHE = 'contactsx-shell-v2'
+const RUNTIME_CACHE = 'contactsx-runtime-v2'
 const APP_SHELL = ['/']
 
 self.addEventListener('install', (event) => {
@@ -90,7 +90,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirst(request))
     return
   }
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icon-') || url.pathname === '/favicon.svg' || url.pathname === '/apple-touch-icon.png' || url.pathname === '/manifest.webmanifest') {
+  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/fonts/') || url.pathname.startsWith('/icon-') || url.pathname === '/favicon.svg' || url.pathname === '/apple-touch-icon.png' || url.pathname === '/manifest.webmanifest') {
     event.respondWith(cacheFirst(request))
     return
   }

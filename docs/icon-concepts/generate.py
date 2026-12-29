@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Single geometry source for the ContactsX brand mark.
+"""Single geometry source for the ContactsX Switchboard brand mark.
 
-The ContactsX mark is a white line-art contact card (person + two text lines)
-on a teal gradient rounded plate, following the family convention shared with
-MailX / DriveX / CalendarX (rounded gradient plate + white line glyph, built on
-the 108x108 Android adaptive viewport).
+Graphic Realism / Switchboard: deep teal field, a cream index card with a
+clipped corner, punched holes on the left edge and a mint top tab, carrying an
+ink contact-card glyph (head, shoulders, two text lines) with a mint hard
+shadow. Authored on the 108x108 Android adaptive viewport; every asset is
+generated from this file.
 
-Run from repo root:  python3 docs/icon-concepts/generate.py
+Run from repo root: python3 docs/icon-concepts/generate.py
 """
 import os
 import subprocess
@@ -14,163 +15,175 @@ import subprocess
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT = os.path.join(ROOT, 'docs', 'icon-concepts')
 
-# Accent ramp (teal) — mirrors packages/ui/src/tokens.css
-C1, C2, C3 = '#5EEAD4', '#14B8A6', '#0D9488'
+FIELD_1, FIELD_2 = '#0E3B35', '#05110F'
+CREAM, CREAM_HI = '#EDE6D2', '#F8F3E5'
+INK = '#0B1614'
+MINT = '#5CF2D6'
+AMBER = '#FFB020'
 
 
 def fmt(v):
     return f'{round(v, 2):g}'
 
 
-def contact_card_shapes(scale=1.0, cx=54.0, cy=54.0, stroke=4.0):
-    """Shapes on the 108 grid.
+def shapes():
+    """Geometry in 108-space. All ink sits inside r <= 33 from (54,54)."""
+    card = 'M34,37 H74 V63 L62,75 H34 Z'
+    shadow = 'M37,40 H77 V66 L65,78 H37 Z'
+    tab = 'M38,30 H57 L61,34 V37 H38 Z'
+    holes = [(38.2, 45), (38.2, 54), (38.2, 63)]
+    head_c = (47.0, 50.5)
+    head_r = 4.4
+    shoulders = 'M41,67 V63 Q41,58 47,58 Q53,58 53,63 V67'
+    line1 = 'M59,48 H71'
+    line2 = 'M59,57 H67.5'
+    return dict(card=card, shadow=shadow, tab=tab, holes=holes, head_c=head_c,
+                head_r=head_r, shoulders=shoulders, line1=line1, line2=line2)
 
-    Card outline: rounded rect x=30..78 (48 wide), y=38..70 (32 tall), r=7.
-    Person: head circle centre (41.5,49.5) r=4.5; shoulders rounded-top box
-            x=34..49, y=56.5..64, top radius 5.5.
-    Text lines: (54,47.5)-(72,47.5) and (54,56.5)-(66,56.5).
-    """
-    def pt(x, y):
-        return cx + (x - 54) * scale, cy + (y - 54) * scale
 
-    w = 48 * scale
-    h = 32 * scale
-    x0, y0 = pt(30, 38)
-    r = 7 * scale
-    sw = stroke * scale
-    card = (f'M {fmt(x0 + r)},{fmt(y0)} H {fmt(x0 + w - r)} '
-            f'A {fmt(r)},{fmt(r)} 0 0 1 {fmt(x0 + w)},{fmt(y0 + r)} '
-            f'V {fmt(y0 + h - r)} A {fmt(r)},{fmt(r)} 0 0 1 {fmt(x0 + w - r)},{fmt(y0 + h)} '
-            f'H {fmt(x0 + r)} A {fmt(r)},{fmt(r)} 0 0 1 {fmt(x0)},{fmt(y0 + h - r)} '
-            f'V {fmt(y0 + r)} A {fmt(r)},{fmt(r)} 0 0 1 {fmt(x0 + r)},{fmt(y0)} Z')
-    hx, hy = pt(41.5, 49.5)
-    hr = 4.5 * scale
-    head = (f'M {fmt(hx - hr)},{fmt(hy)} A {fmt(hr)},{fmt(hr)} 0 1 0 {fmt(hx + hr)},{fmt(hy)} '
-            f'A {fmt(hr)},{fmt(hr)} 0 1 0 {fmt(hx - hr)},{fmt(hy)} Z')
-    sx, sy = pt(34, 56.5)
-    swid, sh = 15 * scale, 7.5 * scale
-    sr = 5.5 * scale
-    shoulders = (f'M {fmt(sx)},{fmt(sy + sh)} '
-                 f'V {fmt(sy + sr)} A {fmt(sr)},{fmt(sr)} 0 0 1 {fmt(sx + sr)},{fmt(sy)} '
-                 f'H {fmt(sx + swid - sr)} A {fmt(sr)},{fmt(sr)} 0 0 1 {fmt(sx + swid)},{fmt(sy + sr)} '
-                 f'V {fmt(sy + sh)}')
-    l1a, l1b = pt(54, 47.5), pt(72, 47.5)
-    l2a, l2b = pt(54, 56.5), pt(66, 56.5)
-    lines = [(f'M {fmt(l1a[0])},{fmt(l1a[1])} L {fmt(l1b[0])},{fmt(l1b[1])}'),
-             (f'M {fmt(l2a[0])},{fmt(l2a[1])} L {fmt(l2b[0])},{fmt(l2b[1])}')]
-    return {
-        'stroke': sw,
-        'paths': [
-            {'d': card, 'stroke': True},
-            {'d': head, 'stroke': True},
-            {'d': shoulders, 'stroke': True},
-            {'d': lines[0], 'stroke': True},
-            {'d': lines[1], 'stroke': True},
-        ],
-    }
+def glyph_svg(color, stroke_w=3.1):
+    g = shapes()
+    cx, cy = g['head_c']
+    r = g['head_r']
+    return f"""
+  <path d="{g['shoulders']}" fill="none" stroke="{color}" stroke-width="{stroke_w}" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{color}" stroke-width="{stroke_w}"/>
+  <path d="{g['line1']}" fill="none" stroke="{color}" stroke-width="{stroke_w}" stroke-linecap="round"/>
+  <path d="{g['line2']}" fill="none" stroke="{color}" stroke-width="{stroke_w}" stroke-linecap="round"/>
+"""
 
 
 def web_svg(px=64):
-    """Rounded tile at any size, glyph mapped from the 108 viewport."""
-    glyph = contact_card_shapes(scale=px / 108.0, cx=px / 2, cy=px / 2, stroke=4.0)
-    paths = ''.join(
-        f'<path d="{p["d"]}" stroke="#FFFFFF" stroke-width="{fmt(glyph["stroke"])}" '
-        f'fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
-        for p in glyph['paths']
+    g = shapes()
+    holes = ''.join(
+        f'<circle cx="{x}" cy="{y}" r="1.15" fill="{INK}"/>' for x, y in g['holes']
     )
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{px}" height="{px}" viewBox="0 0 {px} {px}" fill="none">
+    rx = px * 18 / 64
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{px}" height="{px}" viewBox="0 0 {px} {px}" fill="none">
   <defs>
-    <linearGradient id="plate" x1="{fmt(px*0.09)}" y1="{fmt(px*0.06)}" x2="{fmt(px*0.91)}" y2="{fmt(px*0.97)}" gradientUnits="userSpaceOnUse">
-      <stop stop-color="{C1}"/>
-      <stop offset=".55" stop-color="{C2}"/>
-      <stop offset="1" stop-color="{C3}"/>
+    <linearGradient id="field" x1="{fmt(px*0.08)}" y1="0" x2="{fmt(px*0.92)}" y2="{px}" gradientUnits="userSpaceOnUse">
+      <stop stop-color="{FIELD_1}"/>
+      <stop offset="1" stop-color="{FIELD_2}"/>
     </linearGradient>
   </defs>
-  <rect x="0" y="0" width="{px}" height="{px}" rx="{fmt(px*18/64)}" fill="url(#plate)"/>
-  <rect x="{fmt(px*1.2/64)}" y="{fmt(px*1.2/64)}" width="{fmt(px*61.6/64)}" height="{fmt(px*61.6/64)}" rx="{fmt(px*16.8/64)}" stroke="rgba(255,255,255,0.28)" stroke-width="{fmt(px*2.4/64)}"/>
-  {paths}
+  <rect x="0" y="0" width="{px}" height="{px}" rx="{fmt(rx)}" fill="url(#field)"/>
+  <rect x="{fmt(px*1.5/64)}" y="{fmt(px*1.5/64)}" width="{fmt(px*61/64)}" height="{fmt(px*61/64)}" rx="{fmt(rx-1.5)}" stroke="{MINT}" stroke-opacity=".35" stroke-width="{fmt(px*1.5/64)}"/>
+  <g transform="scale({px/108:.6f})">
+    <path d="{g['shadow']}" fill="{MINT}"/>
+    <path d="{g['tab']}" fill="{MINT}" stroke="{INK}" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="{g['card']}" fill="{CREAM}" stroke="{INK}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M34,41 H74" stroke="{CREAM_HI}" stroke-width="1.2"/>
+    {holes}
+    {glyph_svg(INK, 3.1)}
+    <circle cx="36.8" cy="71.8" r="1.3" fill="{AMBER}"/>
+  </g>
 </svg>
-'''
+"""
 
 
 def android_vectors():
-    g = contact_card_shapes(scale=1.0, cx=54, cy=54, stroke=4.0)
-    sw = fmt(g['stroke'])
-    paths = '\n'.join(
-        f'    <path android:pathData="{p["d"]}" android:strokeColor="#FFFFFFFF" android:strokeWidth="{sw}" android:strokeLineCap="round" android:strokeLineJoin="round"/>'
-        for p in g['paths']
-    )
-    fg = f'''<?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-{paths}
-</vector>
-'''
-    bg = f'''<?xml version="1.0" encoding="utf-8"?>
+    g = shapes()
+    st = 3.1
+    cx, cy = g['head_c']
+    r = g['head_r']
+    bg = f"""<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
   <path android:pathData="M0,0h108v108h-108z">
     <aapt:attr name="android:fillColor">
-      <gradient android:type="linear" android:startX="12" android:startY="8" android:endX="96" android:endY="102">
-        <item android:offset="0" android:color="#FF{C1[1:]}"/>
-        <item android:offset="0.55" android:color="#FF{C2[1:]}"/>
-        <item android:offset="1" android:color="#FF{C3[1:]}"/>
+      <gradient android:type="linear" android:startX="6" android:startY="4" android:endX="102" android:endY="104">
+        <item android:offset="0" android:color="#FF{FIELD_1[1:]}"/>
+        <item android:offset="1" android:color="#FF{FIELD_2[1:]}"/>
       </gradient>
     </aapt:attr>
   </path>
 </vector>
-'''
-    gs = contact_card_shapes(scale=0.40, cx=12.0, cy=12.0, stroke=4.0)
-    st_paths = '\n'.join(
-        f'    <path android:pathData="{p["d"]}" android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="{fmt(gs["stroke"])}" android:strokeLineCap="round" android:strokeLineJoin="round"/>'
-        for p in gs['paths']
+"""
+    holes_xml = ''.join(
+        f'<path android:pathData="M{x},{y} m-1.15,0 a1.15,1.15 0 1 0 2.3,0 a1.15,1.15 0 1 0 -2.3,0" android:fillColor="#FF{INK[1:]}"/>'
+        for x, y in g['holes']
     )
-    stat = f'''<?xml version="1.0" encoding="utf-8"?>
+    fg = f"""<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <path android:pathData="{g['shadow']}" android:fillColor="#FF{MINT[1:]}"/>
+  <path android:pathData="{g['tab']}" android:fillColor="#FF{MINT[1:]}" android:strokeColor="#FF{INK[1:]}" android:strokeWidth="1.6" android:strokeLineJoin="round"/>
+  <path android:pathData="{g['card']}" android:fillColor="#FF{CREAM[1:]}" android:strokeColor="#FF{INK[1:]}" android:strokeWidth="1.8" android:strokeLineJoin="round"/>
+  <path android:pathData="M34,41 H74" android:strokeColor="#FF{CREAM_HI[1:]}" android:strokeWidth="1.2"/>
+  {holes_xml}
+  <path android:pathData="{g['shoulders']}" android:strokeColor="#FF{INK[1:]}" android:strokeWidth="{st}" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  <path android:pathData="M{cx - r},{cy} a{r},{r} 0 1 0 {2*r},0 a{r},{r} 0 1 0 {-2*r},0" android:strokeColor="#FF{INK[1:]}" android:strokeWidth="{st}"/>
+  <path android:pathData="{g['line1']}" android:strokeColor="#FF{INK[1:]}" android:strokeWidth="{st}" android:strokeLineCap="round"/>
+  <path android:pathData="{g['line2']}" android:strokeColor="#FF{INK[1:]}" android:strokeWidth="{st}" android:strokeLineCap="round"/>
+  <path android:pathData="M36.8,71.8 m-1.3,0 a1.3,1.3 0 1 0 2.6,0 a1.3,1.3 0 1 0 -2.6,0" android:fillColor="#FF{AMBER[1:]}"/>
+</vector>
+"""
+    mono = f"""<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+  <path android:pathData="{g['tab']}" android:fillColor="#FFFFFFFF"/>
+  <path android:pathData="{g['card']}" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4" android:strokeLineJoin="round"/>
+  <path android:pathData="{g['shoulders']}" android:strokeColor="#FFFFFFFF" android:strokeWidth="{st}" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  <path android:pathData="M{cx - r},{cy} a{r},{r} 0 1 0 {2*r},0 a{r},{r} 0 1 0 {-2*r},0" android:strokeColor="#FFFFFFFF" android:strokeWidth="{st}"/>
+  <path android:pathData="{g['line1']}" android:strokeColor="#FFFFFFFF" android:strokeWidth="{st}" android:strokeLineCap="round"/>
+  <path android:pathData="{g['line2']}" android:strokeColor="#FFFFFFFF" android:strokeWidth="{st}" android:strokeLineCap="round"/>
+</vector>
+"""
+    stat = """<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
     android:viewportWidth="24" android:viewportHeight="24">
-{st_paths}
+  <path android:pathData="M4,5 H19 V17 L16,20 H4 Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineJoin="round"/>
+  <path android:pathData="M8,14 V12.6 Q8,10.8 9.8,10.8 Q11.6,10.8 11.6,12.6 V14" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+  <path android:pathData="M9.6,8.3 m-1.1,0 a1.1,1.1 0 1 0 2.2,0 a1.1,1.1 0 1 0 -2.2,0" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6"/>
+  <path android:pathData="M13.5,9 H17 M13.5,12 H15.8" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6" android:strokeLineCap="round"/>
 </vector>
-'''
-    return bg, fg, fg, stat
+"""
+    return bg, fg, mono, stat
 
 
 def preview_sheet():
-    g = contact_card_shapes(scale=1.0, cx=54, cy=54, stroke=4.0)
-    glyph = '\n'.join(
-        f'<path d="{p["d"]}" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
-        for p in g['paths']
-    )
+    g = shapes()
+    holes = ''.join(f'<circle cx="{x}" cy="{y}" r="1.15" fill="{INK}"/>' for x, y in g['holes'])
+    glyph = f"""<path d="{g['shadow']}" fill="{MINT}"/>
+<path d="{g['tab']}" fill="{MINT}" stroke="{INK}" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="{g['card']}" fill="{CREAM}" stroke="{INK}" stroke-width="1.8" stroke-linejoin="round"/>
+<path d="M34,41 H74" stroke="{CREAM_HI}" stroke-width="1.2"/>
+{holes}{glyph_svg(INK, 3.1)}
+<circle cx="36.8" cy="71.8" r="1.3" fill="{AMBER}"/>"""
 
     def tile(x, y, size, shape):
         if shape == 'circle':
             cid = f'c{int(x)}{int(y)}'
             return (f'<clipPath id="{cid}"><circle cx="{x+size/2}" cy="{y+size/2}" r="{size/2}"/></clipPath>'
-                    f'<g clip-path="url(#{cid})"><rect x="{x}" y="{y}" width="{size}" height="{size}" fill="url(#pg)"/>'
-                    f'<g transform="translate({x} {y}) scale({size/108})">{glyph}</g></g>')
-        return (f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="{size*0.225}" fill="url(#pg)"/>'
-                f'<g transform="translate({x} {y}) scale({size/108})">{glyph}</g>')
+                    f'<g clip-path="url(#{cid})"><rect x="{x}" y="{y}" width="{size}" height="{size}" fill="url(#field)"/>'
+                    f'<g transform="translate({x} {y}) scale({size/108:.6f})">{glyph}</g></g>')
+        return (f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="{size*0.225:.2f}" fill="url(#field)"/>'
+                f'<g transform="translate({x} {y}) scale({size/108:.6f})">{glyph}</g>')
 
-    parts = [tile(x, 40, 180, shape) for x, shape in [(40, 'round'), (280, 'circle'), (520, 'round')]]
-    ladder = [tile(40 + i * 130, 270, size, 'round') for i, size in enumerate([96, 72, 54, 40])]
+    parts = [tile(x, 60, 160, shape) for x, shape in [(40, 'round'), (250, 'circle'), (460, 'round')]]
+    ladder = [tile(40 + i * 120, 260, size, 'round') for i, size in enumerate([96, 72, 54, 40])]
+    mono_glyph = glyph.replace(INK, '#FFFFFF').replace(CREAM, '#FFFFFF').replace(MINT, '#FFFFFF').replace(AMBER, '#FFFFFF').replace(CREAM_HI, '#FFFFFF')
     body = '\n'.join(parts + ladder)
-    mono = f'<g transform="translate(800 40) scale(1.6)">{glyph.replace("stroke=\"#FFFFFF\"", "stroke=\"#0D9488\"")}</g>'
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="400" viewBox="0 0 1080 400">
+    dark = f'<rect x="690" y="60" width="160" height="160" rx="36" fill="#071a17"/><g transform="translate(690 60) scale(1.4815)">{mono_glyph}</g>'
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="410" viewBox="0 0 1080 410">
   <defs>
-    <linearGradient id="pg" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="{C1}"/><stop offset=".55" stop-color="{C2}"/><stop offset="1" stop-color="{C3}"/>
+    <linearGradient id="field" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="{FIELD_1}"/><stop offset="1" stop-color="{FIELD_2}"/>
     </linearGradient>
   </defs>
-  <rect width="1080" height="400" fill="#0b0f14"/>
-  <text x="40" y="28" fill="#94a3b8" font-family="Inter,sans-serif" font-size="15">ContactsX launcher mark — rounded / circle / rounded</text>
-  <text x="40" y="256" fill="#94a3b8" font-family="Inter,sans-serif" font-size="15">Size ladder 96 · 72 · 54 · 40</text>
+  <rect width="1080" height="410" fill="#081a17"/>
+  <text x="40" y="34" fill="{MINT}" font-family="IBM Plex Mono, monospace" font-size="14" letter-spacing="2">CONTACTSX / SWITCHBOARD MARK</text>
+  <text x="1040" y="34" fill="#9db7b0" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="11" letter-spacing="1.5">GRAPHIC REALISM / 108 GRID</text>
   {body}
-  {mono}
+  {dark}
+  <text x="40" y="246" fill="#9db7b0" font-family="IBM Plex Mono, monospace" font-size="12" letter-spacing="1.5">ADAPTIVE LADDER 96 / 72 / 54 / 40</text>
 </svg>
-'''
+"""
 
 
 def main():
@@ -181,9 +194,11 @@ def main():
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'w') as f:
             f.write(svg64)
-    with open(os.path.join(OUT, 'contactsx-logo-master.svg'), 'w') as f:
+    master = os.path.join(OUT, 'contactsx-logo-master.svg')
+    with open(master, 'w') as f:
         f.write(web_svg(512))
-    with open(os.path.join(OUT, 'preview-sheet.svg'), 'w') as f:
+    sheet = os.path.join(OUT, 'preview-sheet.svg')
+    with open(sheet, 'w') as f:
         f.write(preview_sheet())
     bg, fg, mono, stat = android_vectors()
     res = os.path.join(ROOT, 'apps', 'android', 'app', 'src', 'main', 'res')
@@ -196,15 +211,23 @@ def main():
                               ('ic_stat_contactsx.xml', stat)]:
             with open(os.path.join(d, name), 'w') as f:
                 f.write(content)
+    pub = os.path.join(ROOT, 'apps', 'web', 'public')
     try:
-        subprocess.run(['rsvg-convert', os.path.join(OUT, 'preview-sheet.svg'), '-o',
-                        os.path.join(OUT, 'preview-sheet.png')], check=True)
-        subprocess.run(['rsvg-convert', '-w', '512', '-h', '512',
-                        os.path.join(OUT, 'contactsx-logo-master.svg'), '-o',
+        for name, size in [('icon-192.png', 192), ('icon-512.png', 512), ('apple-touch-icon.png', 180),
+                           ('favicon-32x32.png', 32), ('favicon-16x16.png', 16)]:
+            src = master
+            if name == 'apple-touch-icon.png':
+                tmp = os.path.join(OUT, 'apple-touch-square.svg')
+                with open(tmp, 'w') as f:
+                    f.write(web_svg(180).replace(f'rx="{fmt(180*18/64)}"', 'rx="0"', 1))
+                src = tmp
+            subprocess.run(['rsvg-convert', '-w', str(size), '-h', str(size), src, '-o', os.path.join(pub, name)], check=True)
+        subprocess.run(['rsvg-convert', sheet, '-o', os.path.join(OUT, 'preview-sheet.png')], check=True)
+        subprocess.run(['rsvg-convert', '-w', '512', '-h', '512', master, '-o',
                         os.path.join(OUT, 'contactsx-logo-master.png')], check=True)
     except Exception as e:  # pragma: no cover
         print('rsvg-convert skipped:', e)
-    print('generated logo assets for ContactsX')
+    print('generated Switchboard logo assets for ContactsX')
 
 
 if __name__ == '__main__':

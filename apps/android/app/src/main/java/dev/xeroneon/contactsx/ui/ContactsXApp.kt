@@ -26,6 +26,7 @@ import dev.xeroneon.contactsx.ui.screens.MergeScreen
 import dev.xeroneon.contactsx.ui.screens.SettingsScreen
 import dev.xeroneon.contactsx.ui.screens.TrashScreen
 import dev.xeroneon.contactsx.ui.theme.ContactsXTheme
+import dev.xeroneon.contactsx.ui.theme.CtDisplay
 import dev.xeroneon.contactsx.ui.theme.LocalCt
 
 @Composable
@@ -73,6 +74,6 @@ private fun SplashScreen() {
     ) {
         LogoMark(56.dp)
         Spacer(Modifier.height(12.dp))
-        Text("Loading ContactsX…", color = colors.textMuted, fontSize = 13.sp)
+        Text("Loading ContactsX…", color = colors.textMuted, fontSize = 10.sp, fontFamily = CtDisplay)
     }
 }

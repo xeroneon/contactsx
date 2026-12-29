@@ -40,6 +40,7 @@ import dev.xeroneon.contactsx.data.DuplicateGroupDto
 import dev.xeroneon.contactsx.ui.ContactsXController
 import dev.xeroneon.contactsx.ui.components.CtAvatar
 import dev.xeroneon.contactsx.ui.components.CtErrorBanner
+import dev.xeroneon.contactsx.ui.theme.CtMono
 import dev.xeroneon.contactsx.ui.theme.LocalCt
 
 @Composable
@@ -143,9 +144,9 @@ private fun MergeGroupCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(1.dp))
             .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(1.dp))
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -173,7 +174,7 @@ private fun MergeGroupCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(1.dp))
                     .clickable { chosen[groupKey] = c.id }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
