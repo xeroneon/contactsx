@@ -7,6 +7,22 @@ release when the app changes.
 
 Status: **planned** · **in progress** · **done**.
 
+**Phase 2 complete (2026-12-29).** ContactsX image `contactsx:egghead20261228-1824`
+(commit `c9142fd`) adds scoped API tokens (`cxs_`, read/write, `/api/v1/tokens`),
+idempotent `POST /api/v1/contacts/quick`, mapped CSV import (`csv_mapped`)
++ `POST /api/v1/import/preview`, web Custom CSV mapping UI + preview, and
+Settings → API tokens UI. MailX server 2.4.1 (commit `f1c8952`, image
+`mailx:egghead20261228-1826`) merges ContactsX autocomplete results and adds
+`POST /api/v1/contacts/add` with "Add to ContactsX" in the reader; configured
+with a ContactsX write token in `MAILX_CONTACTSX_URL`/`TOKEN` (token stored in
+`~/.hermes/secrets/mailx-contactsx.json`). Live verified: MailX autocomplete
+returned an Ashton Simmons ContactX match (count 0); Add created the QA contact
+once and was idempotent on repeat; QA cleaned up. Android **v1.3.0**
+(`android-v1.3.0`, release id 227, `contactsx-native-v1.3.0.apk` 8,030,030 B,
+SHA-256 `6dabdebe38dbb9dc747b1fd953863e17d0a37f03937eb31f2c4fb6d035c5b8a9`,
+versionCode 10300, 12 JVM tests, cert `66948af3…cf3ddf`, verified anonymously)
+adds vCard/Google CSV import and vCard/CSV export in Settings.
+
 **Phase 1 complete (2026-12-28/29).** Shipped in commit `4cd48cb` + `7f14fa4`:
 web sort/bulk/label color/PWA offline (deployed `contactsx:egghead20261228-1720`),
 Android **v1.2.0** (release id 225, `contactsx-native-v1.2.0.apk` 8,013,646 B,
@@ -32,7 +48,7 @@ reload served 192 contacts from the service-worker cache.
 | 1.9 | Android v1.2.0 release | Forgejo `contactsx-releases` | anonymous download sha256 match, badging, signer cert, docs updated |
 | 1.10 | M4.3 decision record: native system contacts vs DAVx⁵ | `docs/` | decision: use DAVx⁵ + CardDAV (covers dialer/caller ID/SMS); no SyncAdapter until a concrete gap is proven |
 
-## Phase 2 — Account & ecosystem integration (next)
+## Phase 2 — Account & ecosystem integration (done)
 
 | # | Item | Where | Acceptance |
 |---|---|---|---|
@@ -42,7 +58,7 @@ reload served 192 contacts from the service-worker cache.
 | 2.4 | Android: import/export (share out `.vcf` already; import file via SAF) | android | pick `.vcf`/Google CSV → existing `/import` endpoint; errors surfaced; tests |
 | 2.5 | Import column-mapping UI + CSV diff preview | web/api | map arbitrary CSV headers to fields; dry-run preview counts before commit |
 
-## Phase 3 — Sharing, multi-user, remaining fields
+## Phase 3 — Sharing, multi-user, remaining fields (next)
 
 | # | Item | Where | Acceptance |
 |---|---|---|---|

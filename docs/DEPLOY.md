@@ -64,6 +64,24 @@
   192 contacts from cache. Web also shipped sort (`?sort=name|first|last|company`),
   bulk actions (`POST /api/v1/contacts/bulk`: delete, restore, purge,
   label_add, label_remove), and label color editing.
+- **Phase 2 (2026-12-29, image `contactsx:egghead20261228-1824`):** adds
+  `api_tokens` (scoped `cxs_` tokens; `GET/POST /api/v1/tokens`,
+  `DELETE /api/v1/tokens/:id`; read tokens blocked from mutations, all tokens
+  blocked from `/auth/*`, `/tokens` and calendar-feed management),
+  `POST /api/v1/contacts/quick` (`{email?, phone?, name?}` → idempotent
+  find-or-create, returns `{contact, created}`), and mapped CSV import
+  (`POST /api/v1/import` with `format: csv_mapped` + `mapping` header names;
+  `POST /api/v1/import/preview` counts new/merged/labelsCreated/sample). Web
+  Settings has API tokens create/revoke (token shown once); Import dialog has
+  Custom CSV tab with auto-detected column mapping + Preview. Live MailX write
+  token `MailX` exists (`tok_842555129576934116a66213`); token value in
+  `~/.hermes/secrets/mailx-contactsx.json` (0600) and MailX env. Live browser
+  verified Custom CSV preview (2 rows) and API tokens list.
+- **Android v1.3.0 (2026-12-29):** release `android-v1.3.0` (id 227), asset
+  `contactsx-native-v1.3.0.apk` 8,030,030 B, SHA-256
+  `6dabdebe38dbb9dc747b1fd953863e17d0a37f03937eb31f2c4fb6d035c5b8a9`,
+  versionCode 10300, 12 JVM tests. Settings → Import & export uses SAF
+  OpenDocument/CreateDocument for vCard/Google CSV import and vCard/CSV export.
 - **Android v1.2.0 (2026-12-29):** release `android-v1.2.0` (id 225), asset
   `contactsx-native-v1.2.0.apk` 8,013,646 B, SHA-256
   `f757fd4e9480883fb6e775421d3a4069ef7aedab63a61df02f67c20e894b72f3`,

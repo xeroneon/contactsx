@@ -26,6 +26,18 @@ cached list (verified offline reload = 192 contacts). Remaining (Phase 2+ in
 service tokens, Android import/export, CSV column mapping, sharing/multi-user,
 custom contact fields, admin UI, audit log.
 
+**Phase 2 progress (2026-12-29, commit `c9142fd`):** scoped API tokens
+(`cxs_` read/write bearer tokens, `/api/v1/tokens`, web Settings UI),
+`POST /api/v1/contacts/quick` (idempotent by email/phone, used by MailX),
+mapped CSV import (`format: csv_mapped`, `mapping`) with
+`POST /api/v1/import/preview` and web column-mapping/preview dialog; Android
+**v1.3.0** (`android-v1.3.0`, release id 227, 8,030,030 B, SHA-256
+`6dabdebe…c5b8a9`) adds SAF vCard/Google CSV import and vCard/CSV export.
+MailX `f1c8952` (server 2.4.1) now merges ContactsX contacts into compose
+autocomplete and has "Add to ContactsX" in the reader, configured via
+`MAILX_CONTACTSX_URL`/`MAILX_CONTACTSX_TOKEN` (write token). Verified live
+end-to-end. Remaining is Phase 3 (`PLAN-REMAINING.md`).
+
 ## Milestone overview
 
 | Milestone | Theme | Outcome |

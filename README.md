@@ -22,6 +22,9 @@ native Android client.
 - **Calendar feed** of birthdays and anniversaries (private per-user ICS URL, rotate in Settings)
 - Sort options (display / first / last name / company), bulk actions (add/remove label, move to trash),
   label color editing, PWA offline shell with cached contact list
+- Scoped API tokens (read / read+write) for integrations such as MailX, and an idempotent
+  `POST /api/v1/contacts/quick` endpoint for "Add to ContactsX" flows
+- Custom CSV import with auto-detected column mapping and a dry-run preview before importing
 - Multi-user accounts with first-user admin bootstrap and per-user contact isolation
 - Security: scrypt passwords, login/signup/password rate limiting, device/session list +
   revoke, password change (revokes other sessions), CSRF origin check
@@ -49,10 +52,11 @@ See [docs/PLAN.md](docs/PLAN.md) for the M0–M2 build and parity table,
 Native Kotlin/Compose app in `apps/android`. Signed releases are published to
 Forgejo `xeroneon/contactsx-releases` (Obtainium: source Forgejo,
 `https://git.xeroneon.dev/xeroneon/contactsx-releases`, regex `[.]apk`, version
-by tag name). v1.2 adds Settings devices/sessions + revoke, change password,
-primary selection, merge duplicates, Android share-sheet capture, label
-rename/color, Trash, photos, full field editing and calendar feed URL. See
-[docs/build-apk.md](docs/build-apk.md) and the
+by tag name). v1.3 adds vCard/Google CSV import and vCard/CSV export via the
+system file picker; v1.2 added Settings devices/sessions + revoke, change
+password, primary selection, merge duplicates, Android share-sheet capture,
+label rename/color, Trash, photos, full field editing and calendar feed URL.
+See [docs/build-apk.md](docs/build-apk.md) and the
 [remaining plan](docs/PLAN-REMAINING.md).
 
 ## Development
@@ -72,6 +76,9 @@ Data lives in `CONTACTSX_DATA_DIR` (default `.data`): `contactsx.db`.
   password = account password (or a device token).
 - **Birthday calendar feed:** Settings → Calendar feed → Copy URL, then add it as
   a subscribed calendar in CalendarX / any ICS client.
+- **Integrations (MailX):** create a read/write API token in Settings → API tokens,
+  then set `MAILX_CONTACTSX_URL=https://contacts.xeroneon.dev` and
+  `MAILX_CONTACTSX_TOKEN=<token>` on MailX (compose autocomplete + Add to ContactsX).
 - **Google migration:** export from Google People API and import:
   ```bash
   python3 scripts/google-people-export.py --out contacts-google.csv

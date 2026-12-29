@@ -6,17 +6,24 @@ minSdk 26, compile/target 36). Public APK channel: Forgejo
 `https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
 regex `[.]apk`, version by release tag name).
 
-Latest: **v1.2.0** (`android-v1.2.0`, Forgejo release id 225) — adds Settings
+Latest: **v1.3.0** (`android-v1.3.0`, Forgejo release id 227) — adds Settings
+Import & export: vCard (.vcf) / Google CSV import via SAF file picker and
+full-book export as vCard/Google CSV via CreateDocument. Asset
+`contactsx-native-v1.3.0.apk` **8,030,030 bytes**, SHA-256
+`6dabdebe38dbb9dc747b1fd953863e17d0a37f03937eb31f2c4fb6d035c5b8a9`,
+versionCode 10300, versionName 1.3.0, 12 JVM tests, same signing cert
+`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built
+from clean worktree at commit `c9142fd`; verified anonymously (sha256 match,
+aapt2 badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
+(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+
+Previous: **v1.2.0** (`android-v1.2.0`, Forgejo release id 225) — adds Settings
 Devices & sessions (revoke one / sign out other devices), change password,
 primary email/phone/address star buttons, Merge duplicates screen, share-sheet
 capture (`ACTION_SEND` text/vCard + `ACTION_PROCESS_TEXT`), label rename/color
 dialog. Asset `contactsx-native-v1.2.0.apk` **8,013,646 bytes**, SHA-256
 `f757fd4e9480883fb6e775421d3a4069ef7aedab63a61df02f67c20e894b72f3`,
-versionCode 10200, versionName 1.2.0, 11 JVM tests, same signing cert
-`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built
-from clean worktree at commit `7f14fa4`; verified anonymously (sha256 match,
-aapt2 badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
-(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+versionCode 10200, versionName 1.2.0, 11 JVM tests, same signing cert.
 
 Previous: **v1.1.0** (`android-v1.1.0`, Forgejo release id 224) — adds photo
 upload/remove (gallery picker, ≤3 MB), full editor (addresses, websites,
