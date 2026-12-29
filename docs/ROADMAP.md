@@ -13,9 +13,11 @@ trash/restore/undo; Google export/import script committed). M4.1 CardDAV done
 and verified through Cloudflare (OPTIONS, discovery, PROPFIND depth 1 = 192
 vCards, REPORT, PUT/GET/DELETE). M4.2 Android **v1.1.0** built (photo
 upload/remove, addresses/websites/relations editing, label add/delete, Trash
-screen, share vCard, calendar feed copy). M5.1 birthday/anniversary ICS feed
-done (web Settings + API; subscribe from CalendarX). Remaining: M4.2 Android
-sessions/password UI, M4.3 native sync evaluation, M5.2 MailX integration,
+screen, share vCard, calendar feed copy; published as `android-v1.1.0`,
+7,980,694 B, sha256 `36915f47…4a3ea`, verified anonymously). M5.1
+birthday/anniversary ICS feed done (web Settings + API; subscribe from
+CalendarX). Remaining: M4.2 Android sessions/password UI, M4.3 native sync
+evaluation, M5.2 MailX integration,
 M5.3 Android share-sheet capture, M6 sharing/multi-user, M7 polish.
 
 ## Milestone overview

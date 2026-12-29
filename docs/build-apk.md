@@ -6,13 +6,25 @@ minSdk 26, compile/target 36). Public APK channel: Forgejo
 `https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
 regex `[.]apk`, version by release tag name).
 
-Latest: **v1.0.0** (`android-v1.0.0`, Forgejo release id 220, asset id 198) —
+Latest: **v1.1.0** (`android-v1.1.0`, Forgejo release id 224) — adds photo
+upload/remove (gallery picker, ≤3 MB), full editor (addresses, websites,
+relations), Trash screen (restore / delete forever / empty), share contact as
+vCard, label add/delete in Settings, calendar feed URL + copy. Asset
+`contactsx-native-v1.1.0.apk` **7,980,694 bytes**, SHA-256
+`36915f47fb7322752319280e5e37c99ca5960d150da8e0d91b0dcaaffd54a3ea`,
+versionCode 10100, versionName 1.1.0, 8 JVM tests, same signing cert
+`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built
+from clean worktree at commit `8ca8667`; verified anonymously (sha256 match,
+aapt2 badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
+(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+
+Previous: **v1.0.0** (`android-v1.0.0`, Forgejo release id 220, asset id 198) —
 first release: login with server URL, grouped contact list with avatars/photos,
 search, All/Starred/label filters, detail, create/edit/delete, star toggle,
 offline cache, light/dark/system theme. Asset `contactsx-native-v1.0.0.apk`
 **7,915,154 bytes**, SHA-256
 `7d1df63275cc32a25d71721d8eab1f8e856501b71dd06c7d531b54689ce89e62`,
-versionCode 10000, 7 JVM tests, release cert SHA-256
+versionCode 10000, 7 JVM tests, same signing cert
 `66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`
 (CN=ContactsX, OU=ContactsX, O=Xeroneon). Built from clean worktree
 `~/contactsx-v1.0.0-wk` at commit `292c1de`. Obtainium source
