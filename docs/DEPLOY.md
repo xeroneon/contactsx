@@ -77,6 +77,22 @@
   token `MailX` exists (`tok_842555129576934116a66213`); token value in
   `~/.hermes/secrets/mailx-contactsx.json` (0600) and MailX env. Live browser
   verified Custom CSV preview (2 rows) and API tokens list.
+- **Instant contact open / cache seeding (2026-12-29, image `contactsx:egghead20261229-1010`, commit `56860e0`):**
+  `GET /api/v1/contacts?details=1` now includes `details: Contact[]` full
+  records alongside summaries (contract schema optional `details`). Web asks
+  for `details=1`, seeds every `['contact', id]` React Query entry from
+  `listQuery.data.details` (skips newer cached `updatedAt`), sets detail
+  `staleTime` 60s / events 30s, and prefetches detail+events on
+  pointerenter/touchstart/focus; events no longer waterfall behind detail.
+  Live browser: contact row click commits detail DOM in 11–16 ms with zero
+  `/contacts/:id` calls; list response 185,292 B decoded / 22,585 B gzip;
+  detail endpoint stays ~100–143 ms. Android v1.8.0 `listContacts` asks for
+  `details=1`, seeds/persists up to 500 full details for all contacts offline
+  (list snapshot strips details), `openContact` paints cached detail then
+  refreshes silently with a request-id guard, and activity events are cached
+  in memory. API tests cover `?details=1`; Android JVM tests 15/15. Docs:
+  `docs/CACHE.md`. QA session cleanup keeps DB 192 contacts / 1 user.
+
 - **Web Paper Signal parity (2026-12-29, web image `contactsx:egghead20261229-0722`, commits `9fdf456` + web paper commit):**
   Replaced `apps/web/src/styles/switchboard.css` with
   `apps/web/src/styles/paper-signal.css` and wired it in `__root.tsx`

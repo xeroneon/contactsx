@@ -6,7 +6,21 @@ minSdk 26, compile/target 36). Public APK channel: Forgejo
 `https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
 regex `[.]apk`, version by release tag name).
 
-Latest: **v1.7.0** (`android-v1.7.0`, Forgejo release id 237) — **Paper
+Latest: **v1.8.0** (`android-v1.8.0`, Forgejo release id 241, asset id 215) —
+**instant contact open / local cache seeding**: list requests carry
+`details=1`, all contacts are cached on-device for instant detail views and
+offline access, detail refresh runs silently in the background, and activity
+events are cached in memory. Asset `contactsx-native-v1.8.0.apk` **8,585,574
+bytes**, SHA-256
+`7ddfb71a870f0fd2dfaaa865a2c6f6a62caf534df94e6ac67a1253ae901a3cd4`,
+versionCode 10800, versionName 1.8.0, 15 JVM tests, same signing cert
+`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built from
+clean worktree `~/contactsx-v1.8.0-wk` at commit `56860e0`; verified
+anonymously (sha256 match, aapt2 badging, apksigner cert on build; asset
+download 8,585,574 B sha match). Registry: `xeroneon/contactsx-releases`
+(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+
+Previous: **v1.7.0** (`android-v1.7.0`, Forgejo release id 237) — **Paper
 Signal theme matching MailX**: warm paper `#F2F0E8` / sheet `#FBFAF4` /
 carbon ink `#0A0B09` / acid lime `#C8FF14`, light system bars, chamfered
 top-right/bottom-left cuts, Anton/Archivo/Plex Mono; login rebuilt as MailX

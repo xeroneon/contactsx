@@ -25,7 +25,8 @@ native Android client.
   or device token as Basic auth; discovery, PROPFIND, REPORT, vCard PUT/GET/DELETE)
 - **Calendar feed** of birthdays and anniversaries (private per-user ICS URL, rotate in Settings)
 - Sort options (display / first / last name / company), bulk actions (add/remove label, move to trash),
-  label color editing, PWA offline shell with cached contact list
+  label color editing, PWA offline shell, and instant contact open from a
+  full-record cache (list response seeds details; see [docs/CACHE.md](docs/CACHE.md))
 - Scoped API tokens (read / read+write) for integrations such as MailX, and an idempotent
   `POST /api/v1/contacts/quick` endpoint for "Add to ContactsX" flows
 - Custom CSV import with auto-detected column mapping and a dry-run preview before importing
@@ -49,7 +50,8 @@ pnpm + Turborepo monorepo:
 See [docs/PLAN.md](docs/PLAN.md) for the M0–M2 build and parity table,
 [docs/ROADMAP.md](docs/ROADMAP.md) for M3+ (safety, CardDAV, ecosystem, sharing),
 [docs/DESIGN.md](docs/DESIGN.md) + [docs/LOGO.md](docs/LOGO.md) for the
-Paper Signal design system and mark, [docs/DEPLOY.md](docs/DEPLOY.md) for the
+Paper Signal design system and mark, [docs/CACHE.md](docs/CACHE.md) for the
+client cache/performance design, [docs/DEPLOY.md](docs/DEPLOY.md) for the
 live deployment and [docs/build-apk.md](docs/build-apk.md) for Android releases.
 
 ## Android
@@ -59,7 +61,9 @@ Forgejo `xeroneon/contactsx-releases` (Obtainium: source Forgejo,
 `https://git.xeroneon.dev/xeroneon/contactsx-releases`, regex `[.]apk`, version
 by tag name). The whole app (web, Android, icon) now uses MailX's Paper Signal
 language — the earlier dark Switchboard look is retired (v1.5.0 was that
-initial design). v1.7.0 brought Paper Signal to Android (auth, list, contact
+initial design). v1.8.0 makes contact opening instant on Android and web —
+the list response carries full records and seeds local caches (see
+[docs/CACHE.md](docs/CACHE.md)); v1.7.0 brought Paper Signal to Android (auth, list, contact
 view, editor, Paper Signal icon) and the web CSS; v1.6.0 redesigned the Android
 contact view (single index card, quick actions, flat sections, activity
 timeline). Earlier:
