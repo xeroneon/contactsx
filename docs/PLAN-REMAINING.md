@@ -7,6 +7,18 @@ release when the app changes.
 
 Status: **planned** · **in progress** · **done**.
 
+**Switchboard design redesign (2026-12-29).** Charted in `docs/DESIGN.md` +
+`docs/LOGO.md`: Graphic Realism concept rounds (Switchboard chosen 9.3/9.2 vs
+Index Card 7.2 and Blueprint Grid 7.2), then shipped across web (`switchboard.css`,
+Archivo/Anton/Plex Mono, cream record cards, mint/amber, new favicon/PWA icons)
+and Android (**v1.5.0**, release id 234, `contactsx-native-v1.5.0.apk`
+8,569,870 B, SHA-256
+`296956d87fc89e0c1928b96a2b83c783232459be3627e53380dab86f0424c62d`, versionCode
+10500, commit `87e8e95`; Switchboard icon/mark, fixed theme, cream record cards).
+Web live image `contactsx:egghead20261228-2131`. Mockups in
+`~/.t3/scratch/contactsx-graphic-realism/`; web screenshots in
+`~/.hermes/cache/scratch/contactsx-switchboard-web/`.
+
 **Phase 3 complete (2026-12-29).** ContactsX image `contactsx:egghead20261228-1924`
 (commit `c8e154c`) adds:
 - Contact fields: `gender`, `phonetic_given_name/middle/family_name`, `dates`

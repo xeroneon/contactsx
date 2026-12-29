@@ -6,7 +6,20 @@ minSdk 26, compile/target 36). Public APK channel: Forgejo
 `https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
 regex `[.]apk`, version by release tag name).
 
-Latest: **v1.4.1** (`android-v1.4.1`, Forgejo release id 231) — emulator-smoke
+Latest: **v1.5.0** (`android-v1.5.0`, Forgejo release id 234) — **Switchboard
+Graphic Realism redesign**: deep teal shell, cream record cards with
+punched-hole edge/cut bottom-right corner, mint signal + amber star, hard
+offset shadows, Archivo/Plex Mono fonts, fixed palette (Appearance picker
+removed), new Switchboard launcher/monochrome/status icon. Behavior unchanged
+from v1.4.1. Asset `contactsx-native-v1.5.0.apk` **8,569,870 bytes**, SHA-256
+`296956d87fc89e0c1928b96a2b83c783232459be3627e53380dab86f0424c62d`,
+versionCode 10500, versionName 1.5.0, 13 JVM tests, same signing cert
+`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built from
+clean worktree at commit `87e8e95`; verified anonymously (sha256 match, aapt2
+badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
+(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+
+Previous: **v1.4.1** (`android-v1.4.1`, Forgejo release id 231) — emulator-smoke
 fixes on top of v1.4.0: immediate list refresh after create/delete; full
 contact details cached on-device so opened contacts can be viewed/edited
 offline; offline save/delete/star queue immediately (no 15s HTTP timeout waiter);
@@ -14,11 +27,7 @@ clear message for uncached contacts offline. Emulator tested on Mac Hermes
 AVD `Medium_Phone_API_35` (7/7 PASS, 0 FATAL, offline save ≈0.3s, queued edit
 synced on reconnect). Asset `contactsx-native-v1.4.1.apk` **8,062,834 bytes**,
 SHA-256 `1b18187bfeeea27e905b9bc94e1937c45c157dca43ee1a7bcfb9f8e53829e7ec`,
-versionCode 10401, versionName 1.4.1, 13 JVM tests, same signing cert
-`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built from
-clean worktree at commit `c79ac55`; verified anonymously (sha256 match, aapt2
-badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
-(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+versionCode 10401, versionName 1.4.1, 13 JVM tests.
 
 Previous: **v1.4.0** (`android-v1.4.0`, Forgejo release id 228) — adds gender,
 phonetic names and extra dates in the editor/detail; shared-label contacts

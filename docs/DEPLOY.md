@@ -77,6 +77,21 @@
   token `MailX` exists (`tok_842555129576934116a66213`); token value in
   `~/.hermes/secrets/mailx-contactsx.json` (0600) and MailX env. Live browser
   verified Custom CSV preview (2 rows) and API tokens list.
+- **Switchboard design redesign (2026-12-29, web image `contactsx:egghead20261228-2131`, commit `87e8e95`):**
+  Graphic Realism design process: 3 interactive concept mockups (Switchboard /
+  Index Card / Blueprint Grid) reviewed with Gemini 3 Flash + Claude Sonnet 4.5,
+  refined to 9.3/9.2, then shipped. Web: `apps/web/src/styles/switchboard.css`
+  (loaded after app.css), self-hosted Archivo/Anton/IBM Plex Mono, new
+  tokens in `packages/ui/src/tokens.css`, new favicon/PWA PNGs, SW caches
+  bumped to `contactsx-*-v2`, theme toggle removed, `initialsOf` skips
+  punctuation. Android v1.5.0: fixed Switchboard palette + Archivo/Plex Mono
+  fonts, new LogoMark/launcher/monochrome/status icon, Login/List/Detail/Edit/
+  Settings/Trash/Merge reskinned with cream record cards, cut corners and
+  monospace labels. Live web verified desktop 1440×900 + mobile 390×844
+  (overflow 390, list/detail/editor/settings functional, mobile detail overlay
+  fixed). Mockups: `~/.t3/scratch/contactsx-graphic-realism/`; screenshots:
+  `~/.hermes/cache/scratch/contactsx-switchboard-web/`.
+
 - **Android emulator smoke + v1.4.1 (2026-12-29):** Hermes Mac (`hermes peer
   run mac`) ran the signed APK on AVD `Medium_Phone_API_35` (540×1200). v1.4.0
   passed login/list/detail/editor fields/shared read-only/create/bulk

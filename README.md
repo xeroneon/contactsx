@@ -8,7 +8,8 @@ native Android client.
 
 ## What it does
 
-- Contact list grouped A–Z, deterministic avatar colors and uploaded photos
+- **Switchboard design language** (Graphic Realism): deep teal shell, cream record cards, mint/amber signals, Archivo / Anton / IBM Plex Mono — web + native Android + index-card launcher icon (see [docs/DESIGN.md](docs/DESIGN.md))
+- Contact list grouped A–Z, squared initials avatars and uploaded photos
 - Full-text search across names, emails, phones, company and notes (SQLite FTS5)
 - Multiple emails, phones, addresses, websites and relations with labels and a primary flag
 - Labels / groups with colors and per-label counts, favorites (starred)
@@ -47,18 +48,21 @@ pnpm + Turborepo monorepo:
 
 See [docs/PLAN.md](docs/PLAN.md) for the M0–M2 build and parity table,
 [docs/ROADMAP.md](docs/ROADMAP.md) for M3+ (safety, CardDAV, ecosystem, sharing),
-[docs/DEPLOY.md](docs/DEPLOY.md) for the live deployment and
-[docs/build-apk.md](docs/build-apk.md) for Android releases.
+[docs/DESIGN.md](docs/DESIGN.md) + [docs/LOGO.md](docs/LOGO.md) for the
+Switchboard design system and mark, [docs/DEPLOY.md](docs/DEPLOY.md) for the
+live deployment and [docs/build-apk.md](docs/build-apk.md) for Android releases.
 
 ## Android
 
 Native Kotlin/Compose app in `apps/android`. Signed releases are published to
 Forgejo `xeroneon/contactsx-releases` (Obtainium: source Forgejo,
 `https://git.xeroneon.dev/xeroneon/contactsx-releases`, regex `[.]apk`, version
-by tag name). v1.4.1 adds gender/phonetic/extra-date fields, shared read-only
-contacts, list Select bulk actions, cached offline contact open/edit with an
-offline edit queue, and emulator-smoke-tested refresh fixes; v1.3 added
-vCard/Google CSV import and export; v1.2 added Settings devices/sessions + revoke, change
+by tag name). v1.5.0 is the Switchboard Graphic Realism redesign (web parity,
+new launcher icon, cream record cards, Archivo/Plex Mono); v1.4.1 added gender/
+phonetic/extra-date fields, shared read-only contacts, list Select bulk actions,
+cached offline contact open/edit with an offline edit queue, and emulator-smoke-tested
+refresh fixes; v1.3 added vCard/Google CSV import and export; v1.2 added Settings
+devices/sessions + revoke, change
 password, primary selection, merge duplicates, Android share-sheet capture,
 label rename/color, Trash, photos, full field editing and calendar feed URL.
 See [docs/build-apk.md](docs/build-apk.md) and the
