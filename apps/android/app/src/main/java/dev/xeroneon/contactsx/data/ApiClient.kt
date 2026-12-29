@@ -263,6 +263,52 @@ class ApiClient(private val http: OkHttpClient = defaultHttpClient()) {
         }
     }
 
+    suspend fun sessions(origin: String, token: String): ApiResult<SessionsData> =
+        execute(origin, token, "/api/v1/auth/sessions", "GET", null, SessionsData.serializer())
+
+    suspend fun revokeSession(origin: String, token: String, id: String): ApiResult<DeleteData> =
+        execute(origin, token, "/api/v1/auth/sessions/${enc(id)}", "DELETE", null, DeleteData.serializer())
+
+    suspend fun revokeOtherSessions(origin: String, token: String): ApiResult<RevokeOthersData> =
+        execute(origin, token, "/api/v1/auth/sessions/revoke-others", "POST", "{}", RevokeOthersData.serializer())
+
+    suspend fun changePassword(
+        origin: String,
+        token: String,
+        currentPassword: String,
+        newPassword: String,
+    ): ApiResult<PasswordChangeData> {
+        val body = ApiJson.encodeToString(
+            PasswordChangeRequest.serializer(),
+            PasswordChangeRequest(currentPassword, newPassword),
+        )
+        return execute(origin, token, "/api/v1/auth/password", "POST", body, PasswordChangeData.serializer())
+    }
+
+    suspend fun updateLabel(
+        origin: String,
+        token: String,
+        id: String,
+        name: String?,
+        color: String?,
+    ): ApiResult<LabelData> {
+        val body = ApiJson.encodeToString(LabelUpdateRequest.serializer(), LabelUpdateRequest(name, color))
+        return execute(origin, token, "/api/v1/labels/${enc(id)}", "PATCH", body, LabelData.serializer())
+    }
+
+    suspend fun duplicates(origin: String, token: String): ApiResult<DuplicatesData> =
+        execute(origin, token, "/api/v1/duplicates", "GET", null, DuplicatesData.serializer())
+
+    suspend fun mergeContacts(
+        origin: String,
+        token: String,
+        primaryId: String,
+        mergeIds: List<String>,
+    ): ApiResult<ContactData> {
+        val body = ApiJson.encodeToString(MergeRequest.serializer(), MergeRequest(primaryId, mergeIds))
+        return execute(origin, token, "/api/v1/contacts/merge", "POST", body, ContactData.serializer())
+    }
+
     companion object {
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)

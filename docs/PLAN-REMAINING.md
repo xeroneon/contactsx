@@ -1,0 +1,60 @@
+# ContactsX — remaining suggestions execution plan
+
+Everything still open from `docs/ROADMAP.md` after M0–M2 + M3 + M4.1 + M4.2
+v1.1.0 + M5.1, grouped into phases. Each phase ships end-to-end with API tests,
+web tests, `pnpm check`, deploy, real-browser smoke, and a signed Android
+release when the app changes.
+
+Status: **planned** · **in progress** · **done**.
+
+## Phase 1 — Finish the phone address book + daily-driver web (in progress)
+
+| # | Item | Where | Acceptance |
+|---|---|---|---|
+| 1.1 | Android v1.2: sessions/devices list, revoke one / revoke others, change password in Settings | `apps/android` | API calls wired; Settings renders sessions and password form; JVM tests + signed `android-v1.2.0` |
+| 1.2 | Android v1.2: primary email / phone / address selection in editor | `apps/android` | radio-style primary toggle per row, saved through API, tests |
+| 1.3 | Android v1.2: share-sheet capture (`ACTION_SEND` text + `text/x-vcard`, `ACTION_PROCESS_TEXT`) | manifest, `MainActivity`, `ContactRules`, editor | parser unit tests; shared text/vCard opens prefilled new-contact editor |
+| 1.4 | Android v1.2: merge duplicates screen (pick primary, merge group) | `apps/android` | groups load from `/duplicates`; merge calls `/contacts/merge`; refresh list; tests |
+| 1.5 | Web: sort options (display name / first name / last name / company), persisted | contract/api/web | `GET /contacts?sort=` server-side sort + UI select; persisted in localStorage |
+| 1.6 | Web + Android: label color editing (palette / color input) and rename | api (exists), web, android | PATCH `/labels/:id` with color; sidebar + Settings update |
+| 1.7 | Web: bulk actions (select rows → add label / remove label / delete to trash) | contract/api/web | `POST /contacts/bulk` with user-scoped actions + tests; toolbar UI |
+| 1.8 | Web: PWA offline shell + cached contact list | `apps/web/public/sw.js`, root | service worker registered; cached shell + last `/contacts` response served offline; build includes `/sw.js` |
+| 1.9 | Android v1.2.0 release | Forgejo `contactsx-releases` | anonymous download sha256 match, badging, signer cert, docs updated |
+| 1.10 | M4.3 decision record: native system contacts vs DAVx⁵ | `docs/` | decision: use DAVx⁵ + CardDAV (covers dialer/caller ID/SMS); no SyncAdapter until a concrete gap is proven |
+
+## Phase 2 — Account & ecosystem integration
+
+| # | Item | Where | Acceptance |
+|---|---|---|---|
+| 2.1 | MailX: ContactsX autocomplete in compose (merge with history; ContactsX-only contacts appear) | `~/.t3/projects/mailx` server + web | env `MAILX_CONTACTSX_URL` + `MAILX_CONTACTSX_TOKEN`; mocked-server tests; live compose check |
+| 2.2 | MailX: unknown sender "Add to ContactsX" (server-side POST, dedupe by email) | mailx | creates contact via `POST /api/v1/contacts`, idempotent by email; tests |
+| 2.3 | ContactsX service tokens (optional scoped `read`/`write` tokens for integrations) | api/db/contract | table + create/revoke endpoints + tests; MailX uses one instead of a device session if desired |
+| 2.4 | Android: import/export (share out `.vcf` already; import file via SAF) | android | pick `.vcf`/Google CSV → existing `/import` endpoint; errors surfaced; tests |
+| 2.5 | Import column-mapping UI + CSV diff preview | web/api | map arbitrary CSV headers to fields; dry-run preview counts before commit |
+
+## Phase 3 — Sharing, multi-user, remaining fields
+
+| # | Item | Where | Acceptance |
+|---|---|---|---|
+| 3.1 | Contact fields: gender, custom dates ("other dates"), phonetic names; Google CSV/vCard/CardDAV mappings | core/db/contract/api/web/android | additive columns, round-trip tests, editors updated |
+| 3.2 | Admin user management (create/invite, disable, reset password, sessions overview) | api/web settings | admin-only endpoints + UI + tests; non-admin 403 |
+| 3.3 | Shared family address book: label visibility `private \| shared`, members read contacts with shared label, owner edits | db/api/web | two-user isolation + shared-read tests; shared badge in sidebar |
+| 3.4 | Audit trail (`contact_events`: who changed what) + view in contact detail | db/api/web | events written on create/update/delete/merge; shown to owner |
+| 3.5 | Android: bulk actions, label color/rename parity, PWA-style offline queue for edits | android | feature parity + tests |
+| 3.6 | M7 remainder: frequently-contacted ranking for MailX autocomplete | api/mailx | usage counter (events table) biases search order; test |
+
+## Phase 4 — Polish & hardening
+
+- Multi-device conflict handling (updatedAt / If-Match for API edits), CardDAV + web concurrency check.
+- Emergency Kit / recovery doc, key rotation for tokens, dependency audit.
+- Accessibility + UX polish pass (WCAG labels on web, TalkBack on Android), empty/error states.
+- Automated live smoke script (health, auth, CRUD, CardDAV, feed) run after every deploy.
+
+## Working rules for each phase
+
+1. Additive DB migrations only (`ensureColumn` / `CREATE TABLE IF NOT EXISTS`).
+2. Contract schemas first, then repos, API route + tests, web, Android, docs.
+3. `pnpm check` green; Android `:app:testDebugUnitTest :app:assembleDebug` green.
+4. Deploy to Egghead, run real-browser smoke of changed UI, verify live health.
+5. Android change → build signed worktree release, publish to `xeroneon/contactsx-releases`, verify anonymously, record hash/cert in `docs/build-apk.md`.
+6. Update `docs/ROADMAP.md`, `docs/DEPLOY.md`, and skill `contactsx-app`.

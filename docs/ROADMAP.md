@@ -5,6 +5,7 @@ making it the phone's real address book, wiring it into the rest of the
 homelab, and closing the remaining Google Contacts parity gaps.
 
 Status legend: **done** · **in progress** · planned.
+Execution plan for everything still open: [`docs/PLAN-REMAINING.md`](PLAN-REMAINING.md).
 Live: `https://contacts.xeroneon.dev` · Android: `xeroneon/contactsx-releases`.
 
 **Progress (2026-12-28 night):** M3 all done (backup online snapshot + restore

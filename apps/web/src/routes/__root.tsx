@@ -1,6 +1,6 @@
 import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router'
 import type { QueryClient } from '@tanstack/react-query'
-import type * as React from 'react'
+import { useEffect, type ReactNode } from 'react'
 import tokensCss from '@contactsx/ui/tokens.css?url'
 import appCss from '~/styles/app.css?url'
 
@@ -28,6 +28,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 })
 
 function RootComponent() {
+  useEffect(() => {
+    if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      // Offline support is best-effort; the app still works without a worker.
+    })
+  }, [])
   return (
     <RootDocument>
       <Outlet />
@@ -35,7 +41,7 @@ function RootComponent() {
   )
 }
 
-function RootDocument({ children }: { children: React.ReactNode }) {
+function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>

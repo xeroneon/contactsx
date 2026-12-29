@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Contact, ContactSummary, Label, TrashedContactSummary } from '~/lib/api'
 import {
   ApiError,
+  apiBulkContacts,
   apiContacts,
   apiCreateLabel,
   apiDeleteLabel,
@@ -41,7 +42,10 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
   const [showDuplicates, setShowDuplicates] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [newLabelName, setNewLabelName] = useState('')
-  const [editingLabel, setEditingLabel] = useState<{ id: string; name: string } | null>(null)
+  const [editingLabel, setEditingLabel] = useState<{ id: string; name: string; color: string } | null>(null)
+  const [sort, setSort] = useState<'name' | 'first' | 'last' | 'company'>('name')
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [bulkLabelId, setBulkLabelId] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
   const [theme, setTheme] = useState<'dark' | 'light'>('dark')
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -51,10 +55,21 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
     try {
       const saved = window.localStorage.getItem('ct-theme')
       if (saved === 'dark' || saved === 'light') setTheme(saved)
+      const savedSort = window.localStorage.getItem('ct-sort')
+      if (savedSort === 'name' || savedSort === 'first' || savedSort === 'last' || savedSort === 'company') {
+        setSort(savedSort)
+      }
     } catch {
       // ignore
     }
   }, [])
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('ct-sort', sort)
+    } catch {
+      // ignore
+    }
+  }, [sort])
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     try {
@@ -79,14 +94,17 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
   const labelId = filter.kind === 'label' ? filter.labelId : undefined
   const starred = filter.kind === 'starred'
   const listQuery = useQuery({
-    queryKey: ['contacts', filter.kind, debouncedQuery, labelId ?? '', starred ? '1' : '0'],
-    queryFn: () => apiContacts({ q: debouncedQuery || undefined, labelId, starred }),
+    queryKey: ['contacts', filter.kind, debouncedQuery, labelId ?? '', starred ? '1' : '0', sort],
+    queryFn: () => apiContacts({ q: debouncedQuery || undefined, labelId, starred, sort }),
     enabled: !isTrash,
   })
   const allQuery = useQuery({ queryKey: ['contacts-all'], queryFn: () => apiContacts({}) })
   const trashQuery = useQuery({ queryKey: ['trash'], queryFn: apiTrash, enabled: isTrash })
 
   const contacts: ContactSummary[] = isTrash ? [] : (listQuery.data?.contacts ?? [])
+  useEffect(() => {
+    setSelectedIds(new Set())
+  }, [filter, debouncedQuery, sort])
   const labels: Label[] = allQuery.data?.labels ?? listQuery.data?.labels ?? []
   const allCount = allQuery.data?.total ?? 0
   const trashCount = allQuery.data?.trashCount ?? 0
@@ -176,7 +194,8 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
     onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Could not create label.'),
   })
   const updateLabelMutation = useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) => apiUpdateLabel(id, { name }),
+    mutationFn: ({ id, name, color }: { id: string; name: string; color: string }) =>
+      apiUpdateLabel(id, { name, color }),
     onSuccess: async () => {
       setEditingLabel(null)
       await queryClient.invalidateQueries({ queryKey: ['contacts'] })
@@ -193,6 +212,35 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
     },
     onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Could not delete label.'),
   })
+
+  const bulkMutation = useMutation({
+    mutationFn: (input: {
+      ids: string[]
+      action: 'delete' | 'restore' | 'purge' | 'label_add' | 'label_remove'
+      labelId?: string
+    }) => apiBulkContacts(input),
+    onSuccess: async () => {
+      setSelectedIds(new Set())
+      setActionError(null)
+      await refreshContacts()
+      await queryClient.invalidateQueries({ queryKey: ['contacts-all'] })
+    },
+    onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Bulk action failed.'),
+  })
+
+  const visibleIds = contacts.map((c) => c.id)
+  const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id))
+  function toggleSelectAll() {
+    setSelectedIds(allSelected ? new Set() : new Set(visibleIds))
+  }
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
 
   const logoutMutation = useMutation({
     mutationFn: apiLogout,
@@ -281,15 +329,22 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
                     onSubmit={(e) => {
                       e.preventDefault()
                       const name = editingLabel.name.trim()
-                      if (name) updateLabelMutation.mutate({ id: l.id, name })
+                      if (name) updateLabelMutation.mutate({ id: l.id, name, color: editingLabel.color })
                     }}
                   >
+                    <input
+                      className="ct-color-input"
+                      type="color"
+                      aria-label="Label color"
+                      value={editingLabel.color}
+                      onChange={(e) => setEditingLabel({ ...editingLabel, color: e.target.value })}
+                    />
                     <input
                       className="ct-input ct-input-sm"
                       aria-label="Label name"
                       autoFocus
                       value={editingLabel.name}
-                      onChange={(e) => setEditingLabel({ id: l.id, name: e.target.value })}
+                      onChange={(e) => setEditingLabel({ ...editingLabel, name: e.target.value })}
                       onKeyDown={(e) => { if (e.key === 'Escape') setEditingLabel(null) }}
                     />
                     <button type="submit" className="ct-link-btn">Save</button>
@@ -308,7 +363,7 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
                     <span className="ct-count">{l.contactCount}</span>
                   </button>
                   <span className="ct-label-tools">
-                    <button type="button" className="ct-icon-btn ct-icon-btn-xs" aria-label={`Rename ${l.name}`} onClick={() => setEditingLabel({ id: l.id, name: l.name })}>
+                    <button type="button" className="ct-icon-btn ct-icon-btn-xs" aria-label={`Edit ${l.name}`} onClick={() => setEditingLabel({ id: l.id, name: l.name, color: l.color })}>
                       <IconEdit width={13} height={13} />
                     </button>
                     <button
@@ -423,29 +478,115 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
               )}
             </p>
           </div>
-          {isTrash ? (
-            trashContacts.length > 0 && (
-              <button
-                type="button"
-                className="ct-btn ct-btn-sm ct-btn-danger"
-                disabled={emptyTrashMutation.isPending}
-                onClick={() => {
-                  if (window.confirm(`Permanently delete all ${trashTotal} contact${trashTotal === 1 ? '' : 's'} in trash?`)) {
-                    emptyTrashMutation.mutate()
-                  }
-                }}
-              >
-                {emptyTrashMutation.isPending ? 'Emptying…' : 'Empty trash'}
-              </button>
-            )
-          ) : (
-            (filter.kind !== 'all' || debouncedQuery) && (
-              <button type="button" className="ct-btn ct-btn-sm" onClick={() => { setFilter({ kind: 'all' }); setQuery('') }}>
-                Clear filters
-              </button>
-            )
-          )}
+          <div className="ct-heading-actions">
+            {!isTrash && (
+              <>
+                <label className="ct-sort">
+                  <span>Sort</span>
+                  <select
+                    className="ct-select ct-select-sm"
+                    aria-label="Sort contacts"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as 'name' | 'first' | 'last' | 'company')}
+                  >
+                    <option value="name">Display name</option>
+                    <option value="first">First name</option>
+                    <option value="last">Last name</option>
+                    <option value="company">Company</option>
+                  </select>
+                </label>
+                {contacts.length > 0 && (
+                  <label className="ct-select-all">
+                    <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} />
+                    <span>Select all</span>
+                  </label>
+                )}
+              </>
+            )}
+            {isTrash ? (
+              trashContacts.length > 0 && (
+                <button
+                  type="button"
+                  className="ct-btn ct-btn-sm ct-btn-danger"
+                  disabled={emptyTrashMutation.isPending}
+                  onClick={() => {
+                    if (window.confirm(`Permanently delete all ${trashTotal} contact${trashTotal === 1 ? '' : 's'} in trash?`)) {
+                      emptyTrashMutation.mutate()
+                    }
+                  }}
+                >
+                  {emptyTrashMutation.isPending ? 'Emptying…' : 'Empty trash'}
+                </button>
+              )
+            ) : (
+              (filter.kind !== 'all' || debouncedQuery) && (
+                <button type="button" className="ct-btn ct-btn-sm" onClick={() => { setFilter({ kind: 'all' }); setQuery('') }}>
+                  Clear filters
+                </button>
+              )
+            )}
+          </div>
         </div>
+
+        {!isTrash && selectedIds.size > 0 && (
+          <div className="ct-bulk-bar" role="region" aria-label="Bulk actions">
+            <strong>{selectedIds.size} selected</strong>
+            <select
+              className="ct-select ct-select-sm"
+              aria-label="Label for bulk action"
+              value={bulkLabelId}
+              onChange={(e) => setBulkLabelId(e.target.value)}
+            >
+              <option value="">Choose label…</option>
+              {labels.map((l) => (
+                <option key={l.id} value={l.id}>{l.name}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="ct-btn ct-btn-sm"
+              disabled={!bulkLabelId || bulkMutation.isPending}
+              onClick={() => {
+                if (!bulkLabelId) {
+                  setActionError('Choose a label first.')
+                  return
+                }
+                bulkMutation.mutate({ ids: [...selectedIds], action: 'label_add', labelId: bulkLabelId })
+              }}
+            >
+              Add label
+            </button>
+            <button
+              type="button"
+              className="ct-btn ct-btn-sm"
+              disabled={!bulkLabelId || bulkMutation.isPending}
+              onClick={() => {
+                if (!bulkLabelId) {
+                  setActionError('Choose a label first.')
+                  return
+                }
+                bulkMutation.mutate({ ids: [...selectedIds], action: 'label_remove', labelId: bulkLabelId })
+              }}
+            >
+              Remove label
+            </button>
+            <button
+              type="button"
+              className="ct-btn ct-btn-sm ct-btn-danger"
+              disabled={bulkMutation.isPending}
+              onClick={() => {
+                if (window.confirm(`Move ${selectedIds.size} contact${selectedIds.size === 1 ? '' : 's'} to trash?`)) {
+                  bulkMutation.mutate({ ids: [...selectedIds], action: 'delete' })
+                }
+              }}
+            >
+              Move to trash
+            </button>
+            <button type="button" className="ct-link-btn" onClick={() => setSelectedIds(new Set())}>
+              Clear
+            </button>
+          </div>
+        )}
 
         {actionError && (
           <div className="ct-notice ct-notice-danger ct-inline-notice" role="alert">
@@ -568,7 +709,7 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
                 {group.contacts.map((c) => (
                   <div
                     key={c.id}
-                    className={`ct-row ${selectedId === c.id ? 'is-selected' : ''}`}
+                    className={`ct-row ${selectedId === c.id ? 'is-selected' : ''} ${selectedIds.has(c.id) ? 'is-checked' : ''}`}
                     role="button"
                     tabIndex={0}
                     onClick={() => setSelectedId(c.id)}
@@ -579,6 +720,14 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
                       }
                     }}
                   >
+                    <input
+                      type="checkbox"
+                      className="ct-row-check"
+                      aria-label={`Select ${c.displayName}`}
+                      checked={selectedIds.has(c.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => toggleSelect(c.id)}
+                    />
                     <span className="ct-avatar ct-avatar-md" style={{ background: c.hasPhoto ? undefined : avatarColor(c.displayName) }}>
                       {c.hasPhoto ? (
                         <img src={photoUrl(c.id, c.photoUpdatedAt)} alt="" loading="lazy" />

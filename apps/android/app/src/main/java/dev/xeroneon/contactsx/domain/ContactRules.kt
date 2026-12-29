@@ -1,7 +1,11 @@
 package dev.xeroneon.contactsx.domain
 
+import dev.xeroneon.contactsx.data.AddressDto
 import dev.xeroneon.contactsx.data.ContactDto
 import dev.xeroneon.contactsx.data.ContactSummaryDto
+import dev.xeroneon.contactsx.data.EmailDto
+import dev.xeroneon.contactsx.data.PhoneDto
+import dev.xeroneon.contactsx.data.UrlDto
 import java.text.Normalizer
 
 data class ContactGroup(val letter: String, val contacts: List<ContactSummaryDto>)
@@ -118,6 +122,195 @@ object ContactRules {
         }
         lines += "END:VCARD"
         return lines.joinToString("\r\n") + "\r\n"
+    }
+
+    private fun vcardUnescape(value: String): String = value
+        .replace("\\n", "\n")
+        .replace("\\N", "\n")
+        .replace("\\,", ",")
+        .replace("\\;", ";")
+        .replace("\\\\", "\\")
+
+    private fun typeLabel(params: String, fallback: String): String {
+        val match = Regex("TYPE=([^;:]+)", RegexOption.IGNORE_CASE).find(params)?.groupValues?.get(1)
+            ?: Regex(";([A-Z]+)(?:;|$)").find(";$params")?.groupValues?.get(1)
+            ?: return fallback
+        return when (match.trim().uppercase()) {
+            "CELL" -> "mobile"
+            "VOICE" -> "main"
+            "WORK" -> "work"
+            "HOME" -> "home"
+            "MAIN" -> "main"
+            "FAX" -> "fax"
+            else -> match.trim().lowercase()
+        }
+    }
+
+    private fun normalizeBirthday(value: String): String {
+        val clean = value.trim()
+        return if (Regex("^\\d{8}$").matches(clean)) {
+            clean.substring(0, 4) + "-" + clean.substring(4, 6) + "-" + clean.substring(6, 8)
+        } else {
+            clean
+        }
+    }
+
+    private fun parseVcardShared(raw: String): ContactDto? {
+        val unfolded = mutableListOf<String>()
+        for (line in raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")) {
+            if (line.startsWith(" ") && unfolded.isNotEmpty()) {
+                unfolded[unfolded.size - 1] = unfolded.last() + line.substring(1)
+            } else {
+                unfolded.add(line)
+            }
+        }
+        var displayName = ""
+        var givenName = ""
+        var middleName = ""
+        var familyName = ""
+        var prefix = ""
+        var suffix = ""
+        var company = ""
+        var jobTitle = ""
+        var department = ""
+        var notes = ""
+        var birthday = ""
+        val emails = mutableListOf<EmailDto>()
+        val phones = mutableListOf<PhoneDto>()
+        val addresses = mutableListOf<AddressDto>()
+        val urls = mutableListOf<UrlDto>()
+        for (line in unfolded) {
+            val colon = line.indexOf(':')
+            if (colon <= 0) continue
+            val head = line.substring(0, colon)
+            val value = vcardUnescape(line.substring(colon + 1).trim())
+            val prop = head.substringBefore(';').uppercase()
+            val params = head.substringAfter(';', "")
+            when (prop) {
+                "FN" -> displayName = value
+                "N" -> {
+                    val parts = value.split(';')
+                    familyName = parts.getOrElse(0) { "" }
+                    givenName = parts.getOrElse(1) { "" }
+                    middleName = parts.getOrElse(2) { "" }
+                    prefix = parts.getOrElse(3) { "" }
+                    suffix = parts.getOrElse(4) { "" }
+                }
+                "EMAIL" -> if (value.isNotBlank() && emails.none { it.value.equals(value, true) }) {
+                    emails += EmailDto(label = typeLabel(params, "other"), value = value, primary = emails.isEmpty())
+                }
+                "TEL" -> if (value.isNotBlank() && phones.none { it.value.equals(value, true) }) {
+                    phones += PhoneDto(label = typeLabel(params, "mobile"), value = value, primary = phones.isEmpty())
+                }
+                "ORG" -> {
+                    val parts = value.split(';')
+                    company = parts.getOrElse(0) { "" }.trim()
+                    if (department.isBlank()) department = parts.getOrElse(1) { "" }.trim()
+                    if (department.isBlank() && parts.size > 2) department = parts.drop(1).joinToString("; ").trim()
+                }
+                "TITLE" -> jobTitle = value
+                "NOTE" -> notes = if (notes.isBlank()) value else notes + "\n" + value
+                "BDAY" -> birthday = normalizeBirthday(value)
+                "URL" -> if (value.isNotBlank()) urls += UrlDto(label = "website", value = value)
+                "ADR" -> {
+                    val parts = value.split(';')
+                    if (parts.any { it.isNotBlank() }) {
+                        addresses += AddressDto(
+                            label = typeLabel(params, "other"),
+                            street = parts.getOrElse(2) { "" },
+                            city = parts.getOrElse(3) { "" },
+                            region = parts.getOrElse(4) { "" },
+                            postalCode = parts.getOrElse(5) { "" },
+                            country = parts.getOrElse(6) { "" },
+                            primary = addresses.isEmpty(),
+                        )
+                    }
+                }
+            }
+        }
+        if (displayName.isBlank()) {
+            displayName = listOf(givenName, familyName).filter { it.isNotBlank() }.joinToString(" ")
+        }
+        if (displayName.isBlank()) {
+            displayName = emails.firstOrNull()?.value?.substringBefore('@') ?: phones.firstOrNull()?.value ?: "Shared contact"
+        }
+        return ContactDto(
+            id = "",
+            displayName = displayName,
+            prefix = prefix,
+            givenName = givenName,
+            middleName = middleName,
+            familyName = familyName,
+            suffix = suffix,
+            company = company,
+            jobTitle = jobTitle,
+            department = department,
+            notes = notes,
+            birthday = birthday,
+            emails = emails,
+            phones = phones,
+            addresses = addresses,
+            urls = urls,
+        )
+    }
+
+    private fun parsePlainShared(raw: String): ContactDto? {
+        var working = raw.trim()
+        if (working.isEmpty()) return null
+        val emails = mutableListOf<EmailDto>()
+        val phoneMatches = mutableListOf<String>()
+        val emailRegex = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+        for (m in emailRegex.findAll(working).toList()) {
+            val value = m.value.trimEnd('.', ',', ';', ')')
+            if (emails.none { it.value.equals(value, true) }) {
+                emails += EmailDto(label = "other", value = value, primary = emails.isEmpty())
+            }
+        }
+        working = emailRegex.replace(working) { " " }
+        val urlRegex = Regex("https?://[^\\s<>\"']+")
+        val urls = urlRegex.findAll(working).map { UrlDto(label = "website", value = it.value.trimEnd('.', ',', ';')) }.distinctBy { it.value }.toList()
+        working = urlRegex.replace(working) { " " }
+        val phoneRegex = Regex("(?<![A-Za-z0-9])[+]?[0-9][0-9().\\-\\s]{5,}[0-9]")
+        for (m in phoneRegex.findAll(working).toList()) {
+            val value = m.value.trim()
+            val digits = value.count { it.isDigit() }
+            if (digits >= 7 && phoneMatches.none { it == value }) {
+                phoneMatches += value
+            }
+        }
+        for (value in phoneMatches) {
+            working = working.replaceFirst(value, " ")
+        }
+        val phones = phoneMatches.mapIndexed { i, value -> PhoneDto(label = "mobile", value = value, primary = i == 0) }
+        val leftover = working.split('\n').map { it.trim().trim(';', ',', '-', ':') }.filter { it.isNotBlank() }
+        val nameLine = leftover.firstOrNull { line ->
+            line.length <= 80 && line.any { it.isLetter() } && !line.startsWith("Name:", ignoreCase = true)
+        } ?: leftover.firstOrNull { it.length <= 80 && it.any { ch -> ch.isLetter() } }
+        var displayName = nameLine?.removePrefix("Name:")?.removePrefix("name:")?.trim().orEmpty()
+        val rest = leftover.filter { it != nameLine }.joinToString("\n").trim()
+        if (displayName.isBlank()) {
+            displayName = emails.firstOrNull()?.value?.substringBefore('@')?.replaceFirstChar { it.uppercase() }
+                ?: phones.firstOrNull()?.value
+                ?: "Shared contact"
+        }
+        return ContactDto(
+            id = "",
+            displayName = displayName,
+            notes = rest,
+            emails = emails,
+            phones = phones,
+            urls = urls,
+        )
+    }
+
+    /** Parse shared text or a vCard (share sheet / process text) into a contact prefill. */
+    fun parseSharedContact(raw: String, mimeType: String? = null): ContactDto? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.contains("BEGIN:VCARD", ignoreCase = true) || mimeType.orEmpty().contains("vcard", ignoreCase = true)) {
+            return parseVcardShared(trimmed)
+        }
+        return parsePlainShared(trimmed)
     }
 
     /** Normalise a user-typed server origin: default https, strip path/trailing slash. */

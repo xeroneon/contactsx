@@ -64,8 +64,8 @@ import dev.xeroneon.contactsx.ui.components.CtTextField
 import dev.xeroneon.contactsx.ui.theme.LocalCt
 import kotlinx.coroutines.launch
 
-private data class EmailDraft(val key: Int, val label: String, val value: String)
-private data class PhoneDraft(val key: Int, val label: String, val value: String)
+private data class EmailDraft(val key: Int, val label: String, val value: String, val primary: Boolean = false)
+private data class PhoneDraft(val key: Int, val label: String, val value: String, val primary: Boolean = false)
 private data class AddressDraft(
     val key: Int,
     val label: String,
@@ -74,6 +74,7 @@ private data class AddressDraft(
     val region: String,
     val postalCode: String,
     val country: String,
+    val primary: Boolean = false,
 )
 private data class UrlDraft(val key: Int, val label: String, val value: String)
 private data class RelDraft(val key: Int, val label: String, val name: String)
@@ -84,53 +85,62 @@ fun ContactEditScreen(controller: ContactsXController) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val base: ContactDto? = controller.editor?.contact
+    val initial: ContactDto? = base ?: controller.editor?.prefill
     val keyBase = base?.id ?: "new"
 
-    var prefix by remember(keyBase) { mutableStateOf(base?.prefix ?: "") }
-    var givenName by remember(keyBase) { mutableStateOf(base?.givenName ?: "") }
-    var middleName by remember(keyBase) { mutableStateOf(base?.middleName ?: "") }
-    var familyName by remember(keyBase) { mutableStateOf(base?.familyName ?: "") }
-    var suffix by remember(keyBase) { mutableStateOf(base?.suffix ?: "") }
-    var displayName by remember(keyBase) { mutableStateOf(base?.displayName ?: "") }
-    var nickname by remember(keyBase) { mutableStateOf(base?.nickname ?: "") }
-    var company by remember(keyBase) { mutableStateOf(base?.company ?: "") }
-    var jobTitle by remember(keyBase) { mutableStateOf(base?.jobTitle ?: "") }
-    var department by remember(keyBase) { mutableStateOf(base?.department ?: "") }
-    var birthday by remember(keyBase) { mutableStateOf(base?.birthday ?: "") }
-    var anniversary by remember(keyBase) { mutableStateOf(base?.anniversary ?: "") }
-    var notes by remember(keyBase) { mutableStateOf(base?.notes ?: "") }
-    var starred by remember(keyBase) { mutableStateOf(base?.starred ?: false) }
+    var prefix by remember(keyBase) { mutableStateOf(initial?.prefix ?: "") }
+    var givenName by remember(keyBase) { mutableStateOf(initial?.givenName ?: "") }
+    var middleName by remember(keyBase) { mutableStateOf(initial?.middleName ?: "") }
+    var familyName by remember(keyBase) { mutableStateOf(initial?.familyName ?: "") }
+    var suffix by remember(keyBase) { mutableStateOf(initial?.suffix ?: "") }
+    var displayName by remember(keyBase) { mutableStateOf(initial?.displayName ?: "") }
+    var nickname by remember(keyBase) { mutableStateOf(initial?.nickname ?: "") }
+    var company by remember(keyBase) { mutableStateOf(initial?.company ?: "") }
+    var jobTitle by remember(keyBase) { mutableStateOf(initial?.jobTitle ?: "") }
+    var department by remember(keyBase) { mutableStateOf(initial?.department ?: "") }
+    var birthday by remember(keyBase) { mutableStateOf(initial?.birthday ?: "") }
+    var anniversary by remember(keyBase) { mutableStateOf(initial?.anniversary ?: "") }
+    var notes by remember(keyBase) { mutableStateOf(initial?.notes ?: "") }
+    var starred by remember(keyBase) { mutableStateOf(initial?.starred ?: false) }
     val emails = remember(keyBase) {
         mutableStateListOf<EmailDraft>().apply {
-            addAll((base?.emails ?: emptyList()).mapIndexed { i, e -> EmailDraft(i + 1, e.label, e.value) })
+            addAll(
+                (initial?.emails ?: emptyList()).mapIndexed { i, e ->
+                    EmailDraft(i + 1, e.label, e.value, e.primary || i == 0)
+                },
+            )
         }
     }
     val phones = remember(keyBase) {
         mutableStateListOf<PhoneDraft>().apply {
-            addAll((base?.phones ?: emptyList()).mapIndexed { i, p -> PhoneDraft(i + 1, p.label, p.value) })
+            addAll(
+                (initial?.phones ?: emptyList()).mapIndexed { i, p ->
+                    PhoneDraft(i + 1, p.label, p.value, p.primary || i == 0)
+                },
+            )
         }
     }
     val addresses = remember(keyBase) {
         mutableStateListOf<AddressDraft>().apply {
             addAll(
-                (base?.addresses ?: emptyList()).mapIndexed { i, a ->
-                    AddressDraft(i + 1, a.label, a.street, a.city, a.region, a.postalCode, a.country)
+                (initial?.addresses ?: emptyList()).mapIndexed { i, a ->
+                    AddressDraft(i + 1, a.label, a.street, a.city, a.region, a.postalCode, a.country, a.primary || i == 0)
                 },
             )
         }
     }
     val urls = remember(keyBase) {
         mutableStateListOf<UrlDraft>().apply {
-            addAll((base?.urls ?: emptyList()).mapIndexed { i, u -> UrlDraft(i + 1, u.label, u.value) })
+            addAll((initial?.urls ?: emptyList()).mapIndexed { i, u -> UrlDraft(i + 1, u.label, u.value) })
         }
     }
     val relations = remember(keyBase) {
         mutableStateListOf<RelDraft>().apply {
-            addAll((base?.relations ?: emptyList()).mapIndexed { i, r -> RelDraft(i + 1, r.label, r.name) })
+            addAll((initial?.relations ?: emptyList()).mapIndexed { i, r -> RelDraft(i + 1, r.label, r.name) })
         }
     }
     val selectedLabels = remember(keyBase) {
-        mutableStateListOf<String>().apply { addAll(base?.labels?.map { it.id } ?: emptyList()) }
+        mutableStateListOf<String>().apply { addAll(initial?.labels?.map { it.id } ?: emptyList()) }
     }
     var keySeq by remember(keyBase) { mutableStateOf(100) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -176,24 +186,45 @@ fun ContactEditScreen(controller: ContactsXController) {
             birthday = birthday.trim(),
             anniversary = anniversary.trim(),
             starred = starred,
-            emails = emails.filter { it.value.isNotBlank() }.mapIndexed { i, e ->
-                EmailInput(e.label.trim().ifBlank { "other" }, e.value.trim(), i == 0)
-            },
-            phones = phones.filter { it.value.isNotBlank() }.mapIndexed { i, p ->
-                PhoneInput(p.label.trim().ifBlank { "other" }, p.value.trim(), i == 0)
-            },
+            emails = emails
+                .filter { it.value.isNotBlank() }
+                .let { rows ->
+                    val anyPrimary = rows.any { it.primary }
+                    rows.mapIndexed { i, e ->
+                        EmailInput(
+                            e.label.trim().ifBlank { "other" },
+                            e.value.trim(),
+                            e.primary || (!anyPrimary && i == 0),
+                        )
+                    }
+                },
+            phones = phones
+                .filter { it.value.isNotBlank() }
+                .let { rows ->
+                    val anyPrimary = rows.any { it.primary }
+                    rows.mapIndexed { i, p ->
+                        PhoneInput(
+                            p.label.trim().ifBlank { "other" },
+                            p.value.trim(),
+                            p.primary || (!anyPrimary && i == 0),
+                        )
+                    }
+                },
             addresses = addresses
                 .filter { listOf(it.street, it.city, it.region, it.postalCode, it.country).any { v -> v.isNotBlank() } }
-                .mapIndexed { i, a ->
-                    AddressInput(
-                        label = a.label.trim().ifBlank { "other" },
-                        street = a.street.trim(),
-                        city = a.city.trim(),
-                        region = a.region.trim(),
-                        postalCode = a.postalCode.trim(),
-                        country = a.country.trim(),
-                        primary = i == 0,
-                    )
+                .let { rows ->
+                    val anyPrimary = rows.any { it.primary }
+                    rows.mapIndexed { i, a ->
+                        AddressInput(
+                            label = a.label.trim().ifBlank { "other" },
+                            street = a.street.trim(),
+                            city = a.city.trim(),
+                            region = a.region.trim(),
+                            postalCode = a.postalCode.trim(),
+                            country = a.country.trim(),
+                            primary = a.primary || (!anyPrimary && i == 0),
+                        )
+                    }
                 },
             urls = urls.filter { it.value.isNotBlank() }.map {
                 UrlInput(it.label.trim().ifBlank { "website" }, it.value.trim())
@@ -318,6 +349,17 @@ fun ContactEditScreen(controller: ContactsXController) {
                             keyboardType = KeyboardType.Email,
                             modifier = Modifier.weight(1f),
                         )
+                        IconButton(onClick = {
+                            for (i in emails.indices) {
+                                emails[i] = emails[i].copy(primary = i == index)
+                            }
+                        }) {
+                            Icon(
+                                Icons.Default.Star,
+                                contentDescription = if (draft.primary) "Primary email" else "Make primary email",
+                                tint = if (draft.primary) Color(0xFFFACC15) else colors.textSubtle,
+                            )
+                        }
                         IconButton(onClick = { emails.removeAt(index) }) {
                             Icon(Icons.Default.Delete, contentDescription = "Remove email", tint = colors.textMuted)
                         }
@@ -325,7 +367,7 @@ fun ContactEditScreen(controller: ContactsXController) {
                 }
                 TextButton(onClick = {
                     keySeq += 1
-                    emails.add(EmailDraft(keySeq, "home", ""))
+                    emails.add(EmailDraft(keySeq, "home", "", primary = emails.none { it.primary }))
                 }) {
                     Icon(Icons.Default.Add, contentDescription = null, tint = colors.accentStrong)
                     Spacer(Modifier.width(4.dp))
@@ -349,6 +391,17 @@ fun ContactEditScreen(controller: ContactsXController) {
                             keyboardType = KeyboardType.Phone,
                             modifier = Modifier.weight(1f),
                         )
+                        IconButton(onClick = {
+                            for (i in phones.indices) {
+                                phones[i] = phones[i].copy(primary = i == index)
+                            }
+                        }) {
+                            Icon(
+                                Icons.Default.Star,
+                                contentDescription = if (draft.primary) "Primary phone" else "Make primary phone",
+                                tint = if (draft.primary) Color(0xFFFACC15) else colors.textSubtle,
+                            )
+                        }
                         IconButton(onClick = { phones.removeAt(index) }) {
                             Icon(Icons.Default.Delete, contentDescription = "Remove phone", tint = colors.textMuted)
                         }
@@ -356,7 +409,7 @@ fun ContactEditScreen(controller: ContactsXController) {
                 }
                 TextButton(onClick = {
                     keySeq += 1
-                    phones.add(PhoneDraft(keySeq, "mobile", ""))
+                    phones.add(PhoneDraft(keySeq, "mobile", "", primary = phones.none { it.primary }))
                 }) {
                     Icon(Icons.Default.Add, contentDescription = null, tint = colors.accentStrong)
                     Spacer(Modifier.width(4.dp))
@@ -376,6 +429,17 @@ fun ContactEditScreen(controller: ContactsXController) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             CtTextField(draft.label, { addresses[index] = draft.copy(label = it) }, "Label", modifier = Modifier.width(86.dp))
                             CtTextField(draft.street, { addresses[index] = draft.copy(street = it) }, "Street", modifier = Modifier.weight(1f))
+                            IconButton(onClick = {
+                                for (i in addresses.indices) {
+                                    addresses[i] = addresses[i].copy(primary = i == index)
+                                }
+                            }) {
+                                Icon(
+                                    Icons.Default.Star,
+                                    contentDescription = if (draft.primary) "Primary address" else "Make primary address",
+                                    tint = if (draft.primary) Color(0xFFFACC15) else colors.textSubtle,
+                                )
+                            }
                             IconButton(onClick = { addresses.removeAt(index) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Remove address", tint = colors.textMuted)
                             }
@@ -392,7 +456,7 @@ fun ContactEditScreen(controller: ContactsXController) {
                 }
                 TextButton(onClick = {
                     keySeq += 1
-                    addresses.add(AddressDraft(keySeq, "home", "", "", "", "", ""))
+                    addresses.add(AddressDraft(keySeq, "home", "", "", "", "", "", primary = addresses.none { it.primary }))
                 }) {
                     Icon(Icons.Default.Add, contentDescription = null, tint = colors.accentStrong)
                     Spacer(Modifier.width(4.dp))

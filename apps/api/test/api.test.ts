@@ -606,3 +606,118 @@ describe('calendar feed', () => {
     expect(newFeed.statusCode).toBe(200)
   })
 })
+
+describe('sort and bulk actions', () => {
+  it('sorts contacts by name, first name, last name and company', async () => {
+    const mk = async (payload: Record<string, unknown>) => {
+      const res = await app.inject({ method: 'POST', url: '/api/v1/contacts', headers: { cookie }, payload })
+      expect(res.statusCode).toBe(201)
+    }
+    await mk({ givenName: 'Avery', familyName: 'Zulu', company: 'Beta Co', displayName: 'SortTest One' })
+    await mk({ givenName: 'Zoe', familyName: 'Alpha', company: 'Alpha Co', displayName: 'SortTest Two' })
+    await mk({ givenName: 'Mia', familyName: 'Mike', company: 'Gamma Co', displayName: 'SortTest Three' })
+
+    const names = async (sort: string) => {
+      const res = await app.inject({ method: 'GET', url: `/api/v1/contacts?q=SortTest&sort=${sort}`, headers: { cookie } })
+      expect(res.statusCode).toBe(200)
+      return res.json().data.contacts.map((c: { givenName: string }) => c.givenName)
+    }
+    expect(await names('first')).toEqual(['Avery', 'Mia', 'Zoe'])
+    expect(await names('last')).toEqual(['Zoe', 'Mia', 'Avery'])
+    expect(await names('company')).toEqual(['Zoe', 'Avery', 'Mia'])
+    const defaultSort = await names('name')
+    expect(defaultSort.length).toBe(3)
+    const bad = await app.inject({ method: 'GET', url: '/api/v1/contacts?sort=bogus', headers: { cookie } })
+    expect(bad.statusCode).toBe(400)
+  })
+
+  it('runs bulk delete, restore, purge and label add/remove scoped to the user', async () => {
+    const ids: string[] = []
+    for (const givenName of ['BulkA', 'BulkB', 'BulkC']) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/contacts',
+        headers: { cookie },
+        payload: { givenName, familyName: 'BulkTest' },
+      })
+      ids.push(res.json().data.contact.id)
+    }
+    const labelRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/labels',
+      headers: { cookie },
+      payload: { name: 'BulkLabel', color: '#ff8800' },
+    })
+    expect(labelRes.statusCode).toBe(201)
+    const labelId = labelRes.json().data.label.id as string
+
+    const add = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/bulk',
+      headers: { cookie },
+      payload: { ids: ids.slice(0, 2), action: 'label_add', labelId },
+    })
+    expect(add.statusCode).toBe(200)
+    expect(add.json().data.affected).toBe(2)
+    const labelled = await app.inject({
+      method: 'GET',
+      url: `/api/v1/contacts?labelId=${labelId}`,
+      headers: { cookie },
+    })
+    expect(labelled.json().data.total).toBe(2)
+    const remove = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/bulk',
+      headers: { cookie },
+      payload: { ids: ids.slice(0, 1), action: 'label_remove', labelId },
+    })
+    expect(remove.json().data.affected).toBe(1)
+    const afterRemove = await app.inject({ method: 'GET', url: `/api/v1/contacts?labelId=${labelId}`, headers: { cookie } })
+    expect(afterRemove.json().data.total).toBe(1)
+
+    const missingLabel = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/bulk',
+      headers: { cookie },
+      payload: { ids, action: 'label_add' },
+    })
+    expect(missingLabel.statusCode).toBe(400)
+
+    const del = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/bulk',
+      headers: { cookie },
+      payload: { ids, action: 'delete' },
+    })
+    expect(del.json().data.affected).toBe(3)
+    const listed = await app.inject({
+      method: 'GET',
+      url: '/api/v1/contacts?q=BulkTest',
+      headers: { cookie },
+    })
+    expect(listed.json().data.total).toBe(0)
+    const trash = await app.inject({ method: 'GET', url: '/api/v1/contacts/trash', headers: { cookie } })
+    const trashedIds = trash.json().data.contacts.map((c: { id: string }) => c.id)
+    for (const id of ids) expect(trashedIds).toContain(id)
+
+    const restore = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/bulk',
+      headers: { cookie },
+      payload: { ids: ids.slice(0, 1), action: 'restore' },
+    })
+    expect(restore.json().data.affected).toBe(1)
+    const purge = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/bulk',
+      headers: { cookie },
+      payload: { ids: ids.slice(1), action: 'purge' },
+    })
+    expect(purge.json().data.affected).toBe(2)
+    const trashAfter = await app.inject({ method: 'GET', url: '/api/v1/contacts/trash', headers: { cookie } })
+    const left = trashAfter.json().data.contacts.map((c: { id: string }) => c.id)
+    expect(left).not.toContain(ids[1])
+    expect(left).not.toContain(ids[2])
+    await app.inject({ method: 'DELETE', url: `/api/v1/labels/${labelId}`, headers: { cookie } })
+  })
+})

@@ -9,9 +9,11 @@ import dev.xeroneon.contactsx.data.ApiResult
 import dev.xeroneon.contactsx.data.ContactDto
 import dev.xeroneon.contactsx.data.ContactInput
 import dev.xeroneon.contactsx.data.ContactSummaryDto
+import dev.xeroneon.contactsx.data.DuplicateGroupDto
 import dev.xeroneon.contactsx.data.LabelDto
 import dev.xeroneon.contactsx.data.MeData
 import dev.xeroneon.contactsx.data.PhotoCache
+import dev.xeroneon.contactsx.data.SessionListItemDto
 import dev.xeroneon.contactsx.data.TrashItemDto
 import dev.xeroneon.contactsx.data.UserDto
 import dev.xeroneon.contactsx.domain.ContactRules
@@ -33,7 +35,7 @@ sealed interface ContactFilter {
     data class Label(val labelId: String) : ContactFilter
 }
 
-data class EditorTarget(val contact: ContactDto?)
+data class EditorTarget(val contact: ContactDto?, val prefill: ContactDto? = null)
 
 data class PhotoChange(
     val bytes: ByteArray? = null,
@@ -98,6 +100,20 @@ class ContactsXController(private val app: ContactsXApplication) {
     var trashLoading by mutableStateOf(false)
         private set
     var feedUrl by mutableStateOf<String?>(null)
+        private set
+    var sessions by mutableStateOf<List<SessionListItemDto>>(emptyList())
+        private set
+    var sessionsLoading by mutableStateOf(false)
+        private set
+    var mergeOpen by mutableStateOf(false)
+        private set
+    var duplicates by mutableStateOf<List<DuplicateGroupDto>>(emptyList())
+        private set
+    var duplicatesLoading by mutableStateOf(false)
+        private set
+    var mergeBusy by mutableStateOf(false)
+        private set
+    var mergeError by mutableStateOf<String?>(null)
         private set
 
     val currentToken: String?
@@ -263,6 +279,10 @@ class ContactsXController(private val app: ContactsXApplication) {
         trashOpen = false
         trash = emptyList()
         feedUrl = null
+        sessions = emptyList()
+        mergeOpen = false
+        duplicates = emptyList()
+        mergeError = null
         notice = null
         error = null
         offline = false
@@ -349,6 +369,21 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     fun startEdit(contact: ContactDto) {
         editor = EditorTarget(contact)
+    }
+
+    /** Share sheet / process-text handoff: prefill a new-contact editor. */
+    fun openSharedContact(text: String, mimeType: String?) {
+        val parsed = ContactRules.parseSharedContact(text, mimeType)
+        if (parsed == null) {
+            error = "Could not read the shared text."
+            return
+        }
+        error = null
+        detail = null
+        trashOpen = false
+        mergeOpen = false
+        settingsOpen = false
+        editor = EditorTarget(null, parsed)
     }
 
     fun closeEditor() {
@@ -485,6 +520,134 @@ class ContactsXController(private val app: ContactsXApplication) {
         }
     }
 
+    suspend fun updateLabel(id: String, name: String, color: String): String? {
+        val t = token ?: return "Not signed in."
+        val clean = name.trim()
+        if (clean.isEmpty()) return "Enter a label name."
+        return when (val res = api.updateLabel(origin, t, id, clean, color)) {
+            is ApiResult.Ok -> {
+                labels = labels.map { if (it.id == id) res.value.label else it }
+                contacts = contacts.map { c ->
+                    c.copy(labels = c.labels.map { if (it.id == id) res.value.label else it })
+                }
+                detail = detail?.let { c ->
+                    c.copy(labels = c.labels.map { if (it.id == id) res.value.label else it })
+                }
+                null
+            }
+            is ApiResult.Err -> {
+                if (res.status == 401) signOutLocal()
+                res.message
+            }
+        }
+    }
+
+    fun refreshSessions() {
+        val t = token ?: return
+        scope.launch {
+            sessionsLoading = true
+            when (val res = api.sessions(origin, t)) {
+                is ApiResult.Ok -> sessions = res.value.sessions
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else error = res.message
+                }
+            }
+            sessionsLoading = false
+        }
+    }
+
+    fun revokeSession(id: String) {
+        val t = token ?: return
+        scope.launch {
+            when (val res = api.revokeSession(origin, t, id)) {
+                is ApiResult.Ok -> sessions = sessions.filter { it.id != id }
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else error = res.message
+                }
+            }
+        }
+    }
+
+    fun revokeOtherSessions() {
+        val t = token ?: return
+        scope.launch {
+            when (val res = api.revokeOtherSessions(origin, t)) {
+                is ApiResult.Ok -> {
+                    notice = "Signed out ${res.value.revoked} other session(s)."
+                    refreshSessions()
+                }
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else error = res.message
+                }
+            }
+        }
+    }
+
+    suspend fun changePassword(currentPassword: String, newPassword: String): String? {
+        val t = token ?: return "Not signed in."
+        if (currentPassword.isEmpty()) return "Enter your current password."
+        if (newPassword.length < 8) return "New password must be at least 8 characters."
+        return when (val res = api.changePassword(origin, t, currentPassword, newPassword)) {
+            is ApiResult.Ok -> {
+                notice = "Password changed. Other devices were signed out."
+                refreshSessions()
+                null
+            }
+            is ApiResult.Err -> {
+                if (res.status == 401) signOutLocal()
+                res.message
+            }
+        }
+    }
+
+    fun openMerge() {
+        mergeOpen = true
+        mergeError = null
+        loadDuplicates()
+    }
+
+    fun closeMerge() {
+        mergeOpen = false
+        mergeError = null
+    }
+
+    fun loadDuplicates() {
+        val t = token ?: return
+        scope.launch {
+            duplicatesLoading = true
+            mergeError = null
+            when (val res = api.duplicates(origin, t)) {
+                is ApiResult.Ok -> duplicates = res.value.groups
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else mergeError = res.message
+                }
+            }
+            duplicatesLoading = false
+        }
+    }
+
+    fun mergeDuplicates(primaryId: String, mergeIds: List<String>) {
+        if (mergeBusy) return
+        val t = token ?: return
+        scope.launch {
+            mergeBusy = true
+            mergeError = null
+            when (val res = api.mergeContacts(origin, t, primaryId, mergeIds)) {
+                is ApiResult.Ok -> {
+                    mergeOpen = false
+                    settingsOpen = false
+                    detail = res.value.contact
+                    notice = "Merged into ${res.value.contact.displayName}"
+                    loadContactsAsync()
+                }
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else mergeError = res.message
+                }
+            }
+            mergeBusy = false
+        }
+    }
+
     suspend fun removeLabel(id: String): String? {
         val t = token ?: return "Not signed in."
         return when (val res = api.deleteLabel(origin, t, id)) {
@@ -582,6 +745,6 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     companion object {
         const val DEFAULT_ORIGIN = "https://contacts.xeroneon.dev"
-        const val APP_VERSION = "1.1.0"
+        const val APP_VERSION = "1.2.0"
     }
 }

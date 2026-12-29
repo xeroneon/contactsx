@@ -61,10 +61,24 @@ fun SettingsScreen(controller: ContactsXController) {
     var newLabelName by remember { mutableStateOf("") }
     var labelError by remember { mutableStateOf<String?>(null) }
     var pendingDeleteLabel by remember { mutableStateOf<LabelDto?>(null) }
+    var editingLabel by remember { mutableStateOf<LabelDto?>(null) }
+    var editLabelName by remember { mutableStateOf("") }
+    var editLabelColor by remember { mutableStateOf("#14b8a6") }
     var copied by remember { mutableStateOf(false) }
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var showCurrentPassword by remember { mutableStateOf(false) }
+    var showNewPassword by remember { mutableStateOf(false) }
+    var pwBusy by remember { mutableStateOf(false) }
+    var pwError by remember { mutableStateOf<String?>(null) }
+    var pwNotice by remember { mutableStateOf<String?>(null) }
 
     BackHandler { controller.closeSettings() }
-    LaunchedEffect(Unit) { controller.loadCalendarFeed() }
+    LaunchedEffect(Unit) {
+        controller.loadCalendarFeed()
+        controller.refreshSessions()
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         Row(
@@ -149,12 +163,41 @@ fun SettingsScreen(controller: ContactsXController) {
                     Spacer(Modifier.width(8.dp))
                     Text("Open", color = colors.accentStrong, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceRaised)
+                        .clickable { controller.openMerge() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Merge duplicates", color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Review contacts sharing an email, phone or name and merge them",
+                            color = colors.textMuted,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text("Open", color = colors.accentStrong, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
 
             SettingsCard("Labels") {
                 controller.labels.forEach { label ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                editingLabel = label
+                                editLabelName = label.name
+                                editLabelColor = label.color
+                                labelError = null
+                            }
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -228,6 +271,104 @@ fun SettingsScreen(controller: ContactsXController) {
                 }
             }
 
+            SettingsCard("Devices & sessions") {
+                if (controller.sessionsLoading && controller.sessions.isEmpty()) {
+                    Text("Loading sessions…", color = colors.textMuted, fontSize = 13.sp)
+                }
+                if (controller.sessions.isEmpty() && !controller.sessionsLoading) {
+                    Text("No active sessions", color = colors.textMuted, fontSize = 13.sp)
+                }
+                controller.sessions.forEach { session ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                session.deviceName?.takeIf { it.isNotBlank() }
+                                    ?: if (session.kind == "device") "Android device" else "Browser session",
+                                color = colors.text,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                "${session.kind} · last used ${formatSessionTime(session.lastUsedAt)}",
+                                color = colors.textMuted,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        if (session.current) {
+                            Text("This device", color = colors.accentStrong, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        } else {
+                            TextButton(onClick = { controller.revokeSession(session.id) }) {
+                                Text("Sign out", color = colors.danger, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
+                if (controller.sessions.size > 1) {
+                    Spacer(Modifier.height(2.dp))
+                    CtOutlineButton(
+                        text = "Sign out other devices",
+                        onClick = { controller.revokeOtherSessions() },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            SettingsCard("Change password") {
+                CtTextField(
+                    value = currentPassword,
+                    onValueChange = { currentPassword = it },
+                    label = "Current password",
+                    password = true,
+                    passwordVisible = showCurrentPassword,
+                    onTogglePassword = { showCurrentPassword = !showCurrentPassword },
+                )
+                CtTextField(
+                    value = newPassword,
+                    onValueChange = { newPassword = it },
+                    label = "New password (min 8 characters)",
+                    password = true,
+                    passwordVisible = showNewPassword,
+                    onTogglePassword = { showNewPassword = !showNewPassword },
+                )
+                CtTextField(
+                    value = confirmPassword,
+                    onValueChange = { confirmPassword = it },
+                    label = "Confirm new password",
+                    password = true,
+                    passwordVisible = showNewPassword,
+                    onTogglePassword = { showNewPassword = !showNewPassword },
+                )
+                pwError?.let { Text(it, color = colors.danger, fontSize = 12.5.sp) }
+                pwNotice?.let { Text(it, color = colors.success, fontSize = 12.5.sp) }
+                CtOutlineButton(
+                    text = if (pwBusy) "Changing…" else "Change password",
+                    enabled = !pwBusy,
+                    onClick = {
+                        pwError = null
+                        pwNotice = null
+                        when {
+                            currentPassword.isEmpty() -> pwError = "Enter your current password."
+                            newPassword.length < 8 -> pwError = "New password must be at least 8 characters."
+                            newPassword != confirmPassword -> pwError = "New passwords do not match."
+                            else -> scope.launch {
+                                pwBusy = true
+                                val err = controller.changePassword(currentPassword, newPassword)
+                                pwBusy = false
+                                if (err != null) {
+                                    pwError = err
+                                } else {
+                                    pwNotice = "Password changed. Other devices were signed out."
+                                    currentPassword = ""
+                                    newPassword = ""
+                                    confirmPassword = ""
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
             SettingsCard("Sync & cache") {
                 Text(
                     "${controller.contacts.size} contacts in the current view · ${controller.total} total",
@@ -260,6 +401,59 @@ fun SettingsScreen(controller: ContactsXController) {
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+    }
+
+    editingLabel?.let { label ->
+        val palette = listOf("#14b8a6", "#0ea5e9", "#6366f1", "#8b5cf6", "#ec4899", "#f97316", "#eab308", "#22c55e")
+        AlertDialog(
+            onDismissRequest = { editingLabel = null },
+            title = { Text("Edit label") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CtTextField(
+                        value = editLabelName,
+                        onValueChange = { editLabelName = it },
+                        label = "Label name",
+                    )
+                    Text("Color", color = colors.textMuted, fontSize = 12.5.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        palette.forEach { hex ->
+                            val selected = editLabelColor.equals(hex, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(if (selected) 30.dp else 26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(ContactRules.parseHexColor(hex)))
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) colors.text else colors.borderStrong,
+                                        shape = CircleShape,
+                                    )
+                                    .clickable { editLabelColor = hex },
+                            )
+                        }
+                    }
+                    labelError?.let { Text(it, color = colors.danger, fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        val err = controller.updateLabel(label.id, editLabelName, editLabelColor)
+                        if (err == null) {
+                            editingLabel = null
+                            labelError = null
+                        } else {
+                            labelError = err
+                        }
+                    }
+                }) { Text("Save", color = colors.accentStrong) }
+            },
+            dismissButton = { TextButton(onClick = { editingLabel = null }) { Text("Cancel") } },
+            containerColor = colors.surface,
+            titleContentColor = colors.text,
+            textContentColor = colors.textMuted,
+        )
     }
 
     pendingDeleteLabel?.let { label ->
@@ -306,6 +500,9 @@ private fun SettingsCard(title: String, content: @Composable () -> Unit) {
         content()
     }
 }
+
+private fun formatSessionTime(iso: String): String =
+    if (iso.length >= 16) iso.replace('T', ' ').take(16) else iso.ifBlank { "unknown" }
 
 private fun formatBytes(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"

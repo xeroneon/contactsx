@@ -3,6 +3,7 @@ package dev.xeroneon.contactsx
 import dev.xeroneon.contactsx.data.ContactSummaryDto
 import dev.xeroneon.contactsx.domain.ContactRules
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -94,5 +95,61 @@ class ContactRulesTest {
         assertTrue(vcard.contains("TEL;TYPE=CELL:+1 555 0100"))
         assertTrue(vcard.contains("CATEGORIES:ICE"))
         assertTrue(vcard.endsWith("END:VCARD\r\n"))
+    }
+
+    @Test
+    fun sharedPlainTextParsesNameEmailPhoneAndNote() {
+        val parsed = ContactRules.parseSharedContact(
+            "Jane Doe\njane@example.com\n+1 (555) 010-0200\nMet at the conference",
+            "text/plain",
+        )
+        assertNotNull(parsed)
+        assertEquals("Jane Doe", parsed!!.displayName)
+        assertEquals("jane@example.com", parsed.emails.firstOrNull()?.value)
+        assertTrue(parsed.emails.first().primary)
+        assertEquals("+1 (555) 010-0200", parsed.phones.firstOrNull()?.value)
+        assertTrue(parsed.phones.first().primary)
+        assertEquals("Met at the conference", parsed.notes)
+    }
+
+    @Test
+    fun sharedVcardParsesCoreFieldsAndAddresses() {
+        val vcard = listOf(
+            "BEGIN:VCARD",
+            "VERSION:3.0",
+            "FN:Ada Lovelace",
+            "N:Lovelace;Ada;;;",
+            "ORG:Analytical Engines;Research",
+            "TITLE:Mathematician",
+            "EMAIL;TYPE=WORK:ada@example.org",
+            "TEL;TYPE=CELL:+15550100",
+            "ADR;TYPE=HOME:;;12 St James Sq;London;;SW1Y;United Kingdom",
+            "BDAY:19900510",
+            "URL:https://example.org",
+            "NOTE:First programmer",
+            "END:VCARD",
+        ).joinToString("\r\n")
+        val parsed = ContactRules.parseSharedContact(vcard, "text/x-vcard")
+        assertNotNull(parsed)
+        val c = parsed!!
+        assertEquals("Ada Lovelace", c.displayName)
+        assertEquals("Ada", c.givenName)
+        assertEquals("Lovelace", c.familyName)
+        assertEquals("Analytical Engines", c.company)
+        assertEquals("Research", c.department)
+        assertEquals("Mathematician", c.jobTitle)
+        assertEquals("work", c.emails.first().label)
+        assertEquals("mobile", c.phones.first().label)
+        assertEquals("home", c.addresses.first().label)
+        assertEquals("London", c.addresses.first().city)
+        assertEquals("SW1Y", c.addresses.first().postalCode)
+        assertEquals("1990-05-10", c.birthday)
+        assertEquals("First programmer", c.notes)
+        assertEquals("https://example.org", c.urls.first().value)
+    }
+
+    @Test
+    fun sharedBlankTextReturnsNull() {
+        assertNull(ContactRules.parseSharedContact("   ", "text/plain"))
     }
 }

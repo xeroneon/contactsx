@@ -721,6 +721,35 @@ export function updateContact(
   return getContactById(db, userId, id)!
 }
 
+/** Add or remove a single label from an active contact; re-indexes for search. */
+export function setContactLabelMembership(
+  db: Db,
+  userId: string,
+  contactId: string,
+  labelId: string,
+  add: boolean,
+  now: number,
+): boolean {
+  const contact = getContactById(db, userId, contactId)
+  if (!contact) return false
+  const label = findLabelById(db, userId, labelId)
+  if (!label) return false
+  const tx = db.transaction(() => {
+    if (add) {
+      db.prepare('INSERT OR IGNORE INTO contact_labels (contact_id, label_id) VALUES (?, ?)').run(
+        contactId,
+        labelId,
+      )
+    } else {
+      db.prepare('DELETE FROM contact_labels WHERE contact_id = ? AND label_id = ?').run(contactId, labelId)
+    }
+    db.prepare('UPDATE contacts SET updated_at = ? WHERE id = ? AND user_id = ?').run(now, contactId, userId)
+    indexContact(db, getContactById(db, userId, contactId)!)
+  })
+  tx()
+  return true
+}
+
 export function setContactStarred(
   db: Db,
   userId: string,

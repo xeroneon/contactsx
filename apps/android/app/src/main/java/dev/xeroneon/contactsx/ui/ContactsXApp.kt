@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +22,7 @@ import dev.xeroneon.contactsx.ui.screens.ContactDetailScreen
 import dev.xeroneon.contactsx.ui.screens.ContactEditScreen
 import dev.xeroneon.contactsx.ui.screens.ContactsListScreen
 import dev.xeroneon.contactsx.ui.screens.LoginScreen
+import dev.xeroneon.contactsx.ui.screens.MergeScreen
 import dev.xeroneon.contactsx.ui.screens.SettingsScreen
 import dev.xeroneon.contactsx.ui.screens.TrashScreen
 import dev.xeroneon.contactsx.ui.theme.ContactsXTheme
@@ -30,6 +32,14 @@ import dev.xeroneon.contactsx.ui.theme.LocalCt
 fun ContactsXApp(app: ContactsXApplication) {
     val controller = remember { ContactsXController(app) }
     LaunchedEffect(Unit) { controller.boot() }
+
+    val pendingShare = app.pendingShare
+    LaunchedEffect(pendingShare, controller.bootState) {
+        if (pendingShare != null && controller.bootState == BootState.Ready) {
+            controller.openSharedContact(pendingShare.text, pendingShare.mimeType)
+            app.pendingShare = null
+        }
+    }
 
     ContactsXTheme(controller.themeMode) {
         Surface(modifier = Modifier.fillMaxSize(), color = LocalCt.current.bg) {
@@ -42,6 +52,7 @@ fun ContactsXApp(app: ContactsXApplication) {
                     when {
                         editor != null -> ContactEditScreen(controller)
                         controller.trashOpen -> TrashScreen(controller)
+                        controller.mergeOpen -> MergeScreen(controller)
                         controller.settingsOpen -> SettingsScreen(controller)
                         detail != null || controller.detailLoading -> ContactDetailScreen(controller)
                         else -> ContactsListScreen(controller)

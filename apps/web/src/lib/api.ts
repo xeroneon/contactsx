@@ -83,11 +83,12 @@ export const apiPurgeContact = (id: string) =>
 export const apiEmptyTrash = () =>
   apiRequest<{ purged: number }>('/api/v1/contacts/trash', { method: 'DELETE' })
 
-export const apiContacts = (opts: { q?: string; labelId?: string; starred?: boolean }) => {
+export const apiContacts = (opts: { q?: string; labelId?: string; starred?: boolean; sort?: string }) => {
   const params = new URLSearchParams()
   if (opts.q) params.set('q', opts.q)
   if (opts.labelId) params.set('labelId', opts.labelId)
   if (opts.starred) params.set('starred', '1')
+  if (opts.sort && opts.sort !== 'name') params.set('sort', opts.sort)
   const qs = params.toString()
   return apiRequest<ContactsListData>(`/api/v1/contacts${qs ? `?${qs}` : ''}`)
 }
@@ -130,6 +131,12 @@ export const apiUpdateLabel = (id: string, patch: { name?: string; color?: strin
   })
 export const apiDeleteLabel = (id: string) =>
   apiRequest<{ deleted: boolean }>(`/api/v1/labels/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
+export const apiBulkContacts = (input: {
+  ids: string[]
+  action: 'delete' | 'restore' | 'purge' | 'label_add' | 'label_remove'
+  labelId?: string
+}) => apiRequest<{ affected: number }>('/api/v1/contacts/bulk', { method: 'POST', body: JSON.stringify(input) })
 
 export const apiDuplicates = () => apiRequest<{ groups: DuplicateGroup[] }>('/api/v1/duplicates')
 export const apiMerge = (primaryId: string, mergeIds: string[]) =>

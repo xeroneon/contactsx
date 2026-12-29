@@ -1,6 +1,8 @@
 import {
   ERROR_CODES,
+  bulkContactsRequestSchema,
   contactInputSchema,
+  contactSortSchema,
   exportFormatSchema,
   importRequestSchema,
   labelInputSchema,
@@ -11,6 +13,7 @@ import {
   signupRequestSchema,
   starRequestSchema,
   type ContactInput,
+  type ContactSort,
 } from '@contactsx/contract'
 import {
   deriveDisplayName,
@@ -60,6 +63,7 @@ import {
   restoreContact,
   revokeOtherSessions,
   revokeSession,
+  setContactLabelMembership,
   setContactPhoto,
   setContactStarred,
   setFeedToken,
@@ -200,10 +204,22 @@ function parsedToWrite(parsed: ParsedContact, labelIds: string[]): ContactWrite 
   }
 }
 
-function sortedContacts(contacts: FullContact[]): FullContact[] {
+function sortedContacts(contacts: FullContact[], sort: ContactSort = 'name'): FullContact[] {
+  const keyOf = (c: FullContact): string => {
+    switch (sort) {
+      case 'first':
+        return sortKeyOf(c.givenName || c.displayName)
+      case 'last':
+        return sortKeyOf(c.familyName || c.displayName)
+      case 'company':
+        return sortKeyOf(c.company || c.displayName)
+      default:
+        return sortKeyOf(c.displayName)
+    }
+  }
   return [...contacts].sort((a, b) => {
-    const ka = sortKeyOf(a.displayName)
-    const kb = sortKeyOf(b.displayName)
+    const ka = keyOf(a)
+    const kb = keyOf(b)
     return ka.localeCompare(kb) || a.displayName.localeCompare(b.displayName)
   })
 }
@@ -442,7 +458,11 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const q = query.q?.trim() || undefined
     const labelId = query.labelId?.trim() || undefined
     const starred = query.starred === '1' || query.starred === 'true'
-    const contacts = sortedContacts(listContactsForUser(db, ctx.user.id, { q, labelId, starred }))
+    const sortParsed = contactSortSchema.safeParse(query.sort ?? 'name')
+    if (!sortParsed.success) {
+      return fail(reply, 400, ERROR_CODES.validation, 'sort must be name, first, last or company.')
+    }
+    const contacts = sortedContacts(listContactsForUser(db, ctx.user.id, { q, labelId, starred }), sortParsed.data)
     const labels = listLabelsForUser(db, ctx.user.id).map(serializeLabel)
     return reply.send({
       ok: true as const,
@@ -480,6 +500,36 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!ctx) return reply
     const purged = emptyTrash(db, ctx.user.id)
     return reply.send({ ok: true as const, data: { purged } })
+  })
+
+  app.post('/api/v1/contacts/bulk', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const parsed = parseBody(bulkContactsRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid bulk request.', parsed.details)
+    const { ids, action, labelId } = parsed.data
+    if ((action === 'label_add' || action === 'label_remove') && !labelId) {
+      return fail(reply, 400, ERROR_CODES.validation, 'labelId is required for label actions.')
+    }
+    if (labelId && !findLabelById(db, ctx.user.id, labelId)) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Label not found.')
+    }
+    const unique = [...new Set(ids)]
+    const nowMs = now()
+    let affected = 0
+    for (const id of unique) {
+      let ok = false
+      if (action === 'delete') ok = deleteContact(db, ctx.user.id, id, nowMs)
+      else if (action === 'restore') ok = restoreContact(db, ctx.user.id, id, nowMs) != null
+      else if (action === 'purge') ok = purgeContact(db, ctx.user.id, id)
+      else if (action === 'label_add') {
+        ok = setContactLabelMembership(db, ctx.user.id, id, labelId!, true, nowMs)
+      } else if (action === 'label_remove') {
+        ok = setContactLabelMembership(db, ctx.user.id, id, labelId!, false, nowMs)
+      }
+      if (ok) affected++
+    }
+    return reply.send({ ok: true as const, data: { affected } })
   })
 
   app.post('/api/v1/contacts/:id/restore', async (req, reply) => {

@@ -293,6 +293,22 @@ export const contactsListResponseSchema = okEnvelope(contactsListDataSchema)
 export const contactResponseSchema = okEnvelope(z.object({ contact: contactSchema }))
 export const deleteResponseSchema = okEnvelope(z.object({ deleted: z.literal(true) }))
 export const starRequestSchema = z.object({ starred: z.boolean() })
+export const contactSortSchema = z.enum(['name', 'first', 'last', 'company'])
+export const bulkContactsActionSchema = z.enum([
+  'delete',
+  'restore',
+  'purge',
+  'label_add',
+  'label_remove',
+])
+export const bulkContactsRequestSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(500),
+  action: bulkContactsActionSchema,
+  labelId: z.string().min(1).optional(),
+})
+export const bulkContactsResponseSchema = okEnvelope(
+  z.object({ affected: z.number().int().nonnegative() }),
+)
 export const photoResponseSchema = okEnvelope(
   z.object({ hasPhoto: z.boolean(), photoUpdatedAt: isoTimestampSchema.nullable() }),
 )
@@ -333,6 +349,9 @@ export type SessionInfo = z.infer<typeof sessionInfoSchema>
 export type SessionListItem = z.infer<typeof sessionListItemSchema>
 export type TrashedContactSummary = z.infer<typeof trashedContactSummarySchema>
 export type CalendarFeed = z.infer<typeof calendarFeedSchema>
+export type ContactSort = z.infer<typeof contactSortSchema>
+export type BulkContactsAction = z.infer<typeof bulkContactsActionSchema>
+export type BulkContactsRequest = z.infer<typeof bulkContactsRequestSchema>
 export type TrashListData = z.infer<typeof trashListDataSchema>
 export type AuthData = z.infer<typeof authDataSchema>
 export type MeData = z.infer<typeof meDataSchema>

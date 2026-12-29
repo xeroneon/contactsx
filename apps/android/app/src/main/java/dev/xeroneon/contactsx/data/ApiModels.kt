@@ -242,3 +242,42 @@ data class CalendarFeedData(val url: String = "", val token: String = "")
 
 @Serializable
 data class PhotoData(val hasPhoto: Boolean = false, val photoUpdatedAt: String? = null)
+
+@Serializable
+data class SessionListItemDto(
+    val id: String = "",
+    val kind: String = "device",
+    val deviceName: String? = null,
+    val createdAt: String = "",
+    val lastUsedAt: String = "",
+    val expiresAt: String = "",
+    val current: Boolean = false,
+)
+
+@Serializable
+data class SessionsData(val sessions: List<SessionListItemDto> = emptyList())
+
+@Serializable
+data class RevokeOthersData(val revoked: Int = 0)
+
+@Serializable
+data class PasswordChangeRequest(val currentPassword: String, val newPassword: String)
+
+@Serializable
+data class PasswordChangeData(val changed: Boolean = true)
+
+@Serializable
+data class DuplicateGroupDto(
+    val reason: String = "name",
+    val key: String = "",
+    val contacts: List<ContactSummaryDto> = emptyList(),
+)
+
+@Serializable
+data class DuplicatesData(val groups: List<DuplicateGroupDto> = emptyList())
+
+@Serializable
+data class MergeRequest(val primaryId: String, val mergeIds: List<String>)
+
+@Serializable
+data class LabelUpdateRequest(val name: String? = null, val color: String? = null)
