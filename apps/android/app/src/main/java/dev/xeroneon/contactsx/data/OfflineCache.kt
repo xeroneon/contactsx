@@ -27,6 +27,26 @@ class OfflineCacheStore(context: Context) {
     fun sizeBytes(): Long = if (file.exists()) file.length() else 0L
 }
 
+/** Persisted contact details read while online, so contacts can be opened and edited offline. */
+class OfflineDetailStore(context: Context) {
+    private val file = File(context.applicationContext.filesDir, "contactsx-details.json")
+
+    fun save(contacts: List<ContactDto>) {
+        runCatching {
+            file.writeText(ApiJson.encodeToString(ListSerializer(ContactDto.serializer()), contacts))
+        }
+    }
+
+    fun load(): List<ContactDto> = runCatching {
+        if (!file.exists()) emptyList()
+        else ApiJson.decodeFromString(ListSerializer(ContactDto.serializer()), file.readText())
+    }.getOrDefault(emptyList())
+
+    fun clear() {
+        runCatching { file.delete() }
+    }
+}
+
 /** Simple in-memory photo cache for contact avatars (auth-protected bytes). */
 object PhotoCache {
     private val cache = object : LinkedHashMap<String, ByteArray>(32, 0.75f, true) {

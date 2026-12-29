@@ -1,5 +1,8 @@
 package dev.xeroneon.contactsx.ui
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -60,8 +63,10 @@ class ContactsXController(private val app: ContactsXApplication) {
     private val tokens = app.tokens
     private val cache = app.cache
     private val queue = app.queue
+    private val detailsStore = app.details
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val pendingOps = mutableListOf<PendingOp>()
+    private val cachedDetails = LinkedHashMap<String, ContactDto>()
     private var flushing = false
 
     var bootState by mutableStateOf<BootState>(BootState.Checking)
@@ -147,6 +152,7 @@ class ContactsXController(private val app: ContactsXApplication) {
         token = saved
         origin = prefs.origin() ?: DEFAULT_ORIGIN
         loadPendingQueue()
+        loadDetailCache()
         val cached = prefs.sessionJson()?.let {
             runCatching { ApiJson.decodeFromString(MeData.serializer(), it) }.getOrNull()
         }
@@ -287,6 +293,8 @@ class ContactsXController(private val app: ContactsXApplication) {
         prefs.clearSessionJson()
         cache.clear()
         PhotoCache.clear()
+        cachedDetails.clear()
+        detailsStore.clear()
         user = null
         contacts = emptyList()
         labels = emptyList()
@@ -311,6 +319,40 @@ class ContactsXController(private val app: ContactsXApplication) {
         error = null
         offline = false
         bootState = BootState.SignedOut
+    }
+
+    private fun hasNetwork(): Boolean {
+        val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun loadDetailCache() {
+        cachedDetails.clear()
+        detailsStore.load().forEach { cachedDetails[it.id] = it }
+    }
+
+    private fun persistDetails() {
+        detailsStore.save(cachedDetails.values.toList())
+    }
+
+    private fun cacheDetail(contact: ContactDto) {
+        cachedDetails.remove(contact.id)
+        cachedDetails[contact.id] = contact
+        while (cachedDetails.size > 300) {
+            cachedDetails.remove(cachedDetails.keys.first())
+        }
+        persistDetails()
+    }
+
+    private fun removeCachedDetail(id: String) {
+        if (cachedDetails.remove(id) != null) persistDetails()
+    }
+
+    private fun clearDetailCache() {
+        cachedDetails.clear()
+        detailsStore.clear()
     }
 
     suspend fun loadContactsAsync() {
@@ -377,15 +419,40 @@ class ContactsXController(private val app: ContactsXApplication) {
     }
 
     fun openContact(id: String) {
+        val t = token ?: return
+        if (!hasNetwork()) {
+            val cached = cachedDetails[id]
+            if (cached != null) {
+                detail = cached
+                error = null
+                detailLoading = false
+            } else {
+                error = "This contact isn't cached for offline viewing yet. Connect once and open it to cache it."
+            }
+            return
+        }
         scope.launch {
             detailLoading = true
-            when (val res = api.getContact(origin, token ?: return@launch, id)) {
+            when (val res = api.getContact(origin, t, id)) {
                 is ApiResult.Ok -> {
                     detail = res.value.contact
                     error = null
+                    cacheDetail(res.value.contact)
                 }
                 is ApiResult.Err -> {
-                    if (res.status == 401) signOutLocal() else error = res.message
+                    if (res.status == 401) {
+                        signOutLocal()
+                    } else if (res.network) {
+                        val cached = cachedDetails[id]
+                        if (cached != null) {
+                            detail = cached
+                            error = null
+                        } else {
+                            error = res.message
+                        }
+                    } else {
+                        error = res.message
+                    }
                 }
             }
             detailLoading = false
@@ -430,6 +497,11 @@ class ContactsXController(private val app: ContactsXApplication) {
         photo: PhotoChange? = null,
     ): String? {
         val t = token ?: return "Not signed in."
+        if (!hasNetwork()) {
+            if (photo != null) return "Photo uploads need a connection. Save the rest of the contact first."
+            queueSaveOffline(input, existing)
+            return null
+        }
         val res = if (existing == null) api.createContact(origin, t, input) else api.updateContact(origin, t, existing.id, input)
         return when (res) {
             is ApiResult.Ok -> {
@@ -452,9 +524,10 @@ class ContactsXController(private val app: ContactsXApplication) {
                         is ApiResult.Err -> {}
                     }
                 }
+                cacheDetail(saved)
                 editor = null
                 detail = saved
-                loadContactsAsync()
+                scope.launch { loadContactsAsync() }
                 if (photoError != null) {
                     error = "Contact saved, but photo failed: $photoError"
                 }
@@ -728,11 +801,16 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     suspend fun deleteContact(id: String): String? {
         val t = token ?: return "Not signed in."
+        if (!hasNetwork()) {
+            queueDeleteOffline(id)
+            return null
+        }
         return when (val res = api.deleteContact(origin, t, id)) {
             is ApiResult.Ok -> {
+                removeCachedDetail(id)
                 editor = null
                 detail = null
-                loadContactsAsync()
+                scope.launch { loadContactsAsync() }
                 null
             }
             is ApiResult.Err -> {
@@ -740,19 +818,24 @@ class ContactsXController(private val app: ContactsXApplication) {
                     signOutLocal()
                     null
                 } else if (res.network) {
-                    enqueue(PendingOp("op_${System.currentTimeMillis()}", "delete", contactId = id))
-                    contacts = contacts.filter { it.id != id }
-                    total = (total - 1).coerceAtLeast(0)
-                    if (detail?.id == id) detail = null
-                    editor = null
-                    saveCache()
-                    notice = "Deleted offline — will sync when online."
+                    queueDeleteOffline(id)
                     null
                 } else {
                     res.message
                 }
             }
         }
+    }
+
+    private fun queueDeleteOffline(id: String) {
+        enqueue(PendingOp("op_${System.currentTimeMillis()}", "delete", contactId = id))
+        contacts = contacts.filter { it.id != id }
+        total = (total - 1).coerceAtLeast(0)
+        if (detail?.id == id) detail = null
+        editor = null
+        removeCachedDetail(id)
+        saveCache()
+        notice = "Deleted offline — will sync when online."
     }
 
     fun toggleStarSummary(summary: ContactSummaryDto) {
@@ -765,10 +848,17 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     private suspend fun setStar(id: String, starred: Boolean) {
         val t = token ?: return
+        if (!hasNetwork()) {
+            queueStarOffline(id, starred)
+            return
+        }
         when (val res = api.starContact(origin, t, id, starred)) {
             is ApiResult.Ok -> {
                 val updated = res.value.contact
-                if (detail?.id == id) detail = updated
+                if (detail?.id == id) {
+                    detail = updated
+                    cacheDetail(updated)
+                }
                 contacts = contacts.map { if (it.id == id) it.copy(starred = updated.starred) else it }
                 if (filter is ContactFilter.Starred && !updated.starred) {
                     contacts = contacts.filter { it.id != id }
@@ -779,16 +869,25 @@ class ContactsXController(private val app: ContactsXApplication) {
                 if (res.status == 401) {
                     signOutLocal()
                 } else if (res.network) {
-                    enqueue(PendingOp("op_${System.currentTimeMillis()}", "star", contactId = id, starred = starred))
-                    if (detail?.id == id) detail = detail?.copy(starred = starred)
-                    contacts = contacts.map { if (it.id == id) it.copy(starred = starred) else it }
-                    saveCache()
-                    notice = "Star change saved offline — will sync."
+                    queueStarOffline(id, starred)
                 } else {
                     error = res.message
                 }
             }
         }
+    }
+
+    private fun queueStarOffline(id: String, starred: Boolean) {
+        enqueue(PendingOp("op_${System.currentTimeMillis()}", "star", contactId = id, starred = starred))
+        if (detail?.id == id) {
+            detail?.let { d ->
+                detail = d.copy(starred = starred)
+                cacheDetail(d.copy(starred = starred))
+            }
+        }
+        contacts = contacts.map { if (it.id == id) it.copy(starred = starred) else it }
+        saveCache()
+        notice = "Star change saved offline — will sync."
     }
 
     // ── Bulk selection/actions ──────────────────────────────────────────────
@@ -944,7 +1043,9 @@ class ContactsXController(private val app: ContactsXApplication) {
             enqueue(PendingOp("op_${System.currentTimeMillis()}", "create", contactId = tempId, input = input))
             contacts = contacts + summaryFromInput(tempId, input)
             total += 1
-            detail = contactFromInput(tempId, input)
+            val local = contactFromInput(tempId, input)
+            detail = local
+            cacheDetail(local)
             editor = null
             saveCache()
             notice = "Saved offline — will sync when online."
@@ -955,10 +1056,14 @@ class ContactsXController(private val app: ContactsXApplication) {
                 if (it.id == existing.id) summary.copy(hasPhoto = it.hasPhoto, photoUpdatedAt = it.photoUpdatedAt, useCount = it.useCount) else it
             }
             if (detail?.id == existing.id) {
-                detail = contactFromInput(existing.id, input).copy(
+                val local = contactFromInput(existing.id, input).copy(
                     hasPhoto = existing.hasPhoto,
                     photoUpdatedAt = existing.photoUpdatedAt,
                 )
+                detail = local
+                cacheDetail(local)
+            } else {
+                cachedDetails[existing.id]?.let { cacheDetail(contactFromInput(existing.id, input)) }
             }
             editor = null
             saveCache()
@@ -968,7 +1073,7 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     /** Replay queued offline edits in order; stops on the next network failure. */
     private suspend fun flushPendingQueue(t: String): Boolean {
-        if (flushing) return false
+        if (flushing || !hasNetwork()) return false
         flushing = true
         var changed = false
         val working = pendingOps.toMutableList()
@@ -985,6 +1090,7 @@ class ContactsXController(private val app: ContactsXApplication) {
             if (op.type == "delete" && op.contactId != null) {
                 when (val resDel = api.deleteContact(origin, t, op.contactId)) {
                     is ApiResult.Ok -> {
+                        removeCachedDetail(op.contactId)
                         idx.remove()
                         changed = true
                     }
@@ -1021,8 +1127,15 @@ class ContactsXController(private val app: ContactsXApplication) {
                         }
                         contacts = contacts.map { if (it.id == tempId) summaryFromInput(saved.id, op.input!!).copy(hasPhoto = saved.hasPhoto, photoUpdatedAt = saved.photoUpdatedAt) else it }
                         if (detail?.id == tempId) detail = saved
-                    } else if (op.type == "update" && saved.id == detail?.id) {
-                        detail = saved
+                        removeCachedDetail(tempId)
+                        cacheDetail(saved)
+                    } else if (op.type == "update") {
+                        if (saved.id == detail?.id) detail = saved
+                        cacheDetail(saved)
+                    } else if (op.type == "star") {
+                        if (saved.id == detail?.id) detail = saved
+                        cacheDetail(saved)
+                        contacts = contacts.map { if (it.id == saved.id) it.copy(starred = saved.starred) else it }
                     }
                     idx.remove()
                     changed = true
@@ -1082,6 +1195,6 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     companion object {
         const val DEFAULT_ORIGIN = "https://contacts.xeroneon.dev"
-        const val APP_VERSION = "1.4.0"
+        const val APP_VERSION = "1.4.1"
     }
 }
