@@ -32,6 +32,9 @@ self.addEventListener('activate', (event) => {
 
 function isCacheableApi(url) {
   if (!url.pathname.startsWith('/api/v1/')) return false
+  // /auth/me is read-only and needed for the offline shell to stay signed in;
+  // every other auth endpoint (login, logout, sessions, password) stays live.
+  if (url.pathname === '/api/v1/auth/me') return true
   if (url.pathname.startsWith('/api/v1/auth')) return false
   if (url.pathname.startsWith('/api/v1/feed')) return false
   if (url.pathname.startsWith('/api/v1/export')) return false

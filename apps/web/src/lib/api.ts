@@ -61,7 +61,18 @@ export const apiSignup = (input: { email: string; password: string; displayName?
     method: 'POST',
     body: JSON.stringify({ ...input, client: 'browser' }),
   })
-export const apiLogout = () => apiRequest<{ revoked: boolean }>('/api/v1/auth/logout', { method: 'POST' })
+export const apiLogout = async () => {
+  const result = await apiRequest<{ revoked: boolean }>('/api/v1/auth/logout', { method: 'POST' })
+  try {
+    if (typeof caches !== 'undefined') {
+      const keys = await caches.keys()
+      await Promise.all(keys.filter((k) => k.startsWith('contactsx-runtime')).map((k) => caches.delete(k)))
+    }
+  } catch {
+    // best effort: offline cache cleanup should not block sign-out
+  }
+  return result
+}
 export const apiChangePassword = (input: { currentPassword: string; newPassword: string }) =>
   apiRequest<{ changed: boolean }>('/api/v1/auth/password', { method: 'POST', body: JSON.stringify(input) })
 export const apiSessions = () =>
