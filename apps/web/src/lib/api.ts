@@ -70,6 +70,10 @@ export const apiRevokeSession = (id: string) =>
   apiRequest<{ revoked: boolean }>(`/api/v1/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' })
 export const apiRevokeOtherSessions = () =>
   apiRequest<{ revoked: number }>('/api/v1/auth/sessions/revoke-others', { method: 'POST' })
+export const apiCalendarFeed = () =>
+  apiRequest<{ url: string; token: string }>('/api/v1/calendar-feed')
+export const apiRotateCalendarFeed = () =>
+  apiRequest<{ url: string; token: string }>('/api/v1/calendar-feed/rotate', { method: 'POST' })
 
 export const apiTrash = () => apiRequest<TrashListData>('/api/v1/contacts/trash')
 export const apiRestoreContact = (id: string) =>

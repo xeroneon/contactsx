@@ -29,6 +29,10 @@ export function newSessionToken(): string {
   return `cn_${randomBytes(32).toString('base64url')}`
 }
 
+export function newFeedToken(): string {
+  return `feed_${randomBytes(24).toString('base64url')}`
+}
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase()
 }

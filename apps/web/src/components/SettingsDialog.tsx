@@ -2,9 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import {
   ApiError,
+  apiCalendarFeed,
   apiChangePassword,
   apiRevokeOtherSessions,
   apiRevokeSession,
+  apiRotateCalendarFeed,
   apiSessions,
 } from '~/lib/api'
 import { IconClose } from './Icons'
@@ -30,6 +32,28 @@ export function SettingsDialog({ email, onClose }: { email: string; onClose: () 
   const [pwError, setPwError] = useState<string | null>(null)
   const [pwNotice, setPwNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const feed = useQuery({ queryKey: ['calendar-feed'], queryFn: apiCalendarFeed })
+  const rotateFeedMutation = useMutation({
+    mutationFn: apiRotateCalendarFeed,
+    onSuccess: (data) => {
+      queryClient.setQueryData(['calendar-feed'], data)
+      setCopied(false)
+    },
+    onError: (err) => setPwError(err instanceof ApiError ? err.message : 'Could not rotate the feed URL.'),
+  })
+
+  async function copyFeedUrl() {
+    const url = feed.data?.url
+    if (!url) return
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setPwError('Could not copy to the clipboard — select the URL and copy it manually.')
+    }
+  }
 
   const revokeMutation = useMutation({
     mutationFn: (id: string) => apiRevokeSession(id),
@@ -189,6 +213,40 @@ export function SettingsDialog({ email, onClose }: { email: string; onClose: () 
                   )}
                 </div>
               ))}
+            </div>
+          </section>
+
+          <section className="ct-settings-section">
+            <div className="ct-editor-section-head">
+              <h3>Calendar feed</h3>
+              <button
+                type="button"
+                className="ct-link-btn"
+                disabled={rotateFeedMutation.isPending}
+                onClick={() => {
+                  if (window.confirm('Rotate the feed URL? The old URL stops working immediately.')) {
+                    rotateFeedMutation.mutate()
+                  }
+                }}
+              >
+                {rotateFeedMutation.isPending ? 'Rotating…' : 'Rotate URL'}
+              </button>
+            </div>
+            <p className="ct-muted">
+              Subscribe to birthdays and anniversaries from CalendarX or any calendar app. Keep
+              this URL private — anyone with it can read those dates.
+            </p>
+            <div className="ct-feed-row">
+              <input
+                className="ct-input ct-mono"
+                aria-label="Calendar feed URL"
+                readOnly
+                value={feed.data?.url ?? (feed.isPending ? 'Loading…' : '')}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <button type="button" className="ct-btn ct-btn-sm" disabled={!feed.data?.url} onClick={() => void copyFeedUrl()}>
+                {copied ? 'Copied' : 'Copy'}
+              </button>
             </div>
           </section>
         </div>

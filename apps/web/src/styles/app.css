@@ -1376,3 +1376,13 @@ a:hover {
     font-size: 12px;
   }
 }
+
+.ct-feed-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ct-feed-row .ct-input {
+  flex: 1;
+  font-size: 12px;
+}

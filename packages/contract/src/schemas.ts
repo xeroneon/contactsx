@@ -107,6 +107,11 @@ export const passwordChangeRequestSchema = z.object({
   newPassword: z.string().min(1).max(200),
 })
 export const passwordChangeResponseSchema = okEnvelope(z.object({ changed: z.literal(true) }))
+export const calendarFeedSchema = z.object({
+  url: z.string(),
+  token: z.string(),
+})
+export const calendarFeedResponseSchema = okEnvelope(calendarFeedSchema)
 
 // ── Labels ───────────────────────────────────────────────────────────────────
 export const labelSchema = z.object({
@@ -327,6 +332,7 @@ export type PublicUser = z.infer<typeof publicUserSchema>
 export type SessionInfo = z.infer<typeof sessionInfoSchema>
 export type SessionListItem = z.infer<typeof sessionListItemSchema>
 export type TrashedContactSummary = z.infer<typeof trashedContactSummarySchema>
+export type CalendarFeed = z.infer<typeof calendarFeedSchema>
 export type TrashListData = z.infer<typeof trashListDataSchema>
 export type AuthData = z.infer<typeof authDataSchema>
 export type MeData = z.infer<typeof meDataSchema>

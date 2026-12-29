@@ -245,6 +245,27 @@ export function updateUserPassword(db: Db, userId: string, passwordHash: string)
   return result.changes > 0
 }
 
+export function getFeedToken(db: Db, userId: string): string | null {
+  const row = db.prepare('SELECT feed_token FROM users WHERE id = ?').get(userId) as
+    | { feed_token: string | null }
+    | undefined
+  return row?.feed_token ?? null
+}
+
+export function setFeedToken(db: Db, userId: string, token: string): boolean {
+  const result = db.prepare('UPDATE users SET feed_token = ? WHERE id = ?').run(token, userId)
+  return result.changes > 0
+}
+
+export function findUserByFeedToken(db: Db, token: string): User | null {
+  const row = db.prepare('SELECT * FROM users WHERE feed_token = ?').get(token) as
+    | Record<string, unknown>
+    | undefined
+  if (!row) return null
+  const user = rowToUser(row)
+  return user.status === 'active' ? user : null
+}
+
 // ── Labels ───────────────────────────────────────────────────────────────────
 function rowToLabel(row: Record<string, unknown>): LabelRow {
   return {

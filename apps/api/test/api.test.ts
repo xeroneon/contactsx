@@ -546,3 +546,63 @@ describe('sessions + password', () => {
     await limitedApp.close()
   })
 })
+
+describe('calendar feed', () => {
+  let token = ''
+  it('serves a private ICS feed of birthdays and anniversaries', async () => {
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { cookie },
+      payload: {
+        givenName: 'Birthday',
+        familyName: 'Person',
+        birthday: '1990-05-10',
+        anniversary: '2015-06-20',
+      },
+    })
+    expect(first.statusCode).toBe(201)
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { cookie },
+      payload: { givenName: 'Partial', familyName: 'Date', birthday: '--12-25' },
+    })
+    expect(second.statusCode).toBe(201)
+
+    const feed = await app.inject({ method: 'GET', url: '/api/v1/calendar-feed', headers: { cookie } })
+    expect(feed.statusCode).toBe(200)
+    token = feed.json().data.token
+    expect(token.startsWith('feed_')).toBe(true)
+    expect(feed.json().data.url).toContain(`/api/v1/feed/calendar.ics?token=${token}`)
+    const again = await app.inject({ method: 'GET', url: '/api/v1/calendar-feed', headers: { cookie } })
+    expect(again.json().data.token).toBe(token)
+
+    const ics = await app.inject({ method: 'GET', url: `/api/v1/feed/calendar.ics?token=${token}` })
+    expect(ics.statusCode).toBe(200)
+    expect(String(ics.headers['content-type'])).toContain('text/calendar')
+    expect(ics.body).toContain('BEGIN:VCALENDAR')
+    expect(ics.body).toContain('RRULE:FREQ=YEARLY')
+    expect(ics.body).toContain('DTSTART;VALUE=DATE:19900510')
+    expect(ics.body).toContain("Birthday Person's birthday")
+    expect(ics.body).toContain("Birthday Person's anniversary")
+    expect(ics.body).toContain("Partial Date's birthday")
+    expect((ics.body.match(/BEGIN:VEVENT/g) ?? []).length).toBe(3)
+
+    const bad = await app.inject({ method: 'GET', url: '/api/v1/feed/calendar.ics?token=feed_nope' })
+    expect(bad.statusCode).toBe(404)
+    const missing = await app.inject({ method: 'GET', url: '/api/v1/feed/calendar.ics' })
+    expect(missing.statusCode).toBe(404)
+  })
+
+  it('rotates the feed token and invalidates the old URL', async () => {
+    const rotate = await app.inject({ method: 'POST', url: '/api/v1/calendar-feed/rotate', headers: { cookie } })
+    expect(rotate.statusCode).toBe(200)
+    const newToken = rotate.json().data.token
+    expect(newToken).not.toBe(token)
+    const oldFeed = await app.inject({ method: 'GET', url: `/api/v1/feed/calendar.ics?token=${token}` })
+    expect(oldFeed.statusCode).toBe(404)
+    const newFeed = await app.inject({ method: 'GET', url: `/api/v1/feed/calendar.ics?token=${newToken}` })
+    expect(newFeed.statusCode).toBe(200)
+  })
+})

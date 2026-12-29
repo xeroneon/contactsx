@@ -19,6 +19,7 @@ import {
   hashToken,
   isValidEmail,
   mergeParsedContacts,
+  newFeedToken,
   newId,
   newSessionToken,
   normalizeEmail,
@@ -47,7 +48,9 @@ import {
   emptyTrash,
   findLabelById,
   findUserByEmail,
+  findUserByFeedToken,
   getContactById,
+  getFeedToken,
   getContactPhoto,
   listContactsForUser,
   listLabelsForUser,
@@ -59,6 +62,7 @@ import {
   revokeSession,
   setContactPhoto,
   setContactStarred,
+  setFeedToken,
   toParsedContact,
   updateContact,
   updateLabel,
@@ -79,6 +83,7 @@ import {
   type AuthContext,
 } from './auth.ts'
 import { parseBody } from './body.ts'
+import { buildCalendarFeed } from './calendar-feed.ts'
 import { cookieShouldBeSecure, type ApiConfig } from './config.ts'
 import { RateLimiter } from './rate-limit.ts'
 import {
@@ -230,6 +235,21 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     ok: true as const,
     data: { name: 'contactsx' as const, version: config.version, status: 'ok' as const, time: iso(now()) },
   }))
+
+  // ── Public calendar feed (capability token in the URL) ───────────────────
+  app.get('/api/v1/feed/calendar.ics', async (req, reply) => {
+    const query = req.query as Record<string, string | undefined>
+    const token = query.token?.trim() ?? ''
+    const user = token ? findUserByFeedToken(db, token) : null
+    if (!user) return fail(reply, 404, ERROR_CODES.notFound, 'Calendar feed not found.')
+    const contacts = listContactsForUser(db, user.id)
+    const ics = buildCalendarFeed(contacts, now())
+    return reply
+      .header('Content-Type', 'text/calendar; charset=utf-8')
+      .header('Content-Disposition', 'inline; filename="contactsx.ics"')
+      .header('Cache-Control', 'private, max-age=300')
+      .send(ics)
+  })
 
   // ── Auth ──────────────────────────────────────────────────────────────────
   function setSessionCookie(req: FastifyRequest, reply: FastifyReply, token: string): void {
@@ -385,6 +405,29 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!ctx) return reply
     const revoked = revokeOtherSessions(db, ctx.user.id, ctx.session.id, now())
     return reply.send({ ok: true as const, data: { revoked } })
+  })
+
+  function feedUrl(token: string): string {
+    return `${config.publicUrl}/api/v1/feed/calendar.ics?token=${encodeURIComponent(token)}`
+  }
+
+  app.get('/api/v1/calendar-feed', async (req, reply) => {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return reply
+    let token = getFeedToken(db, ctx.user.id)
+    if (!token) {
+      token = newFeedToken()
+      setFeedToken(db, ctx.user.id, token)
+    }
+    return reply.send({ ok: true as const, data: { url: feedUrl(token), token } })
+  })
+
+  app.post('/api/v1/calendar-feed/rotate', async (req, reply) => {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return reply
+    const token = newFeedToken()
+    setFeedToken(db, ctx.user.id, token)
+    return reply.send({ ok: true as const, data: { url: feedUrl(token), token } })
   })
 
   // ── Contacts ──────────────────────────────────────────────────────────────
