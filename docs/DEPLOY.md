@@ -55,6 +55,21 @@
   and locally in `~/.hermes/secrets/contactsx-account.json` (0600).
   `CONTACTSX_ALLOW_SIGNUP=false` is set; the first-user bootstrap still works on
   an empty database if you ever start over.
+- **Web PWA + Phase 1 (2026-12-29, image `contactsx:egghead20261228-1720`):**
+  `/sw.js` served by the web app with `cache-control: no-cache, no-store,
+  must-revalidate` (proxy also enforces this). Service worker caches the app
+  shell, hashed assets, and network-first `/api/v1/contacts*` + `/auth/me`
+  responses into `contactsx-shell-v1` / `contactsx-runtime-v1`; sign-out
+  clears the runtime cache. Verified in a real browser: offline reload shows
+  192 contacts from cache. Web also shipped sort (`?sort=name|first|last|company`),
+  bulk actions (`POST /api/v1/contacts/bulk`: delete, restore, purge,
+  label_add, label_remove), and label color editing.
+- **Android v1.2.0 (2026-12-29):** release `android-v1.2.0` (id 225), asset
+  `contactsx-native-v1.2.0.apk` 8,013,646 B, SHA-256
+  `f757fd4e9480883fb6e775421d3a4069ef7aedab63a61df02f67c20e894b72f3`,
+  versionCode 10200, 11 JVM tests. Adds Settings sessions/revoke/change
+  password, primary email/phone/address, merge duplicates, share-sheet capture,
+  label rename/color.
 - **Google migration (done 2026-12-28):** all 192 contacts imported from the
   Google account via People API → Google CSV, including 7 starred, 48 photos and
   the two labels that exist in Google (`ICE`, `Restored from Google - Pixel 2 XL`).

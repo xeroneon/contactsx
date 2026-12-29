@@ -8,18 +8,23 @@ Status legend: **done** · **in progress** · planned.
 Execution plan for everything still open: [`docs/PLAN-REMAINING.md`](PLAN-REMAINING.md).
 Live: `https://contacts.xeroneon.dev` · Android: `xeroneon/contactsx-releases`.
 
-**Progress (2026-12-28 night):** M3 all done (backup online snapshot + restore
+**Progress (2026-12-28/29):** M3 all done (backup online snapshot + restore
 drill verified; rate limiting, password change, sessions API + web Settings;
 trash/restore/undo; Google export/import script committed). M4.1 CardDAV done
 and verified through Cloudflare (OPTIONS, discovery, PROPFIND depth 1 = 192
-vCards, REPORT, PUT/GET/DELETE). M4.2 Android **v1.1.0** built (photo
-upload/remove, addresses/websites/relations editing, label add/delete, Trash
-screen, share vCard, calendar feed copy; published as `android-v1.1.0`,
-7,980,694 B, sha256 `36915f47…4a3ea`, verified anonymously). M5.1
-birthday/anniversary ICS feed done (web Settings + API; subscribe from
-CalendarX). Remaining: M4.2 Android sessions/password UI, M4.3 native sync
-evaluation, M5.2 MailX integration,
-M5.3 Android share-sheet capture, M6 sharing/multi-user, M7 polish.
+vCards, REPORT, PUT/GET/DELETE). M4.2 Android **v1.2.0** published
+(`android-v1.2.0`, release id 225, 8,013,646 B, SHA-256
+`f757fd4e…4b72f3`, verified anonymously): v1.1 features plus sessions/devices
++ revoke, change password, primary selection, merge duplicates, share-sheet
+capture (`ACTION_SEND` text/vCard + `ACTION_PROCESS_TEXT`), label rename/color.
+M4.3 decision: DAVx⁵ + CardDAV covers system contacts
+([`M4.3-decision.md`](M4.3-decision.md)). M5.1 birthday/anniversary ICS feed
+done. M5.3 share-sheet capture done. Web Phase 1: sort options, bulk actions
+(add/remove label, move to trash), label color editing, PWA offline shell +
+cached list (verified offline reload = 192 contacts). Remaining (Phase 2+ in
+[`PLAN-REMAINING.md`](PLAN-REMAINING.md)): MailX integration (M5.2),
+service tokens, Android import/export, CSV column mapping, sharing/multi-user,
+custom contact fields, admin UI, audit log.
 
 ## Milestone overview
 

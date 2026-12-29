@@ -7,7 +7,17 @@ release when the app changes.
 
 Status: **planned** · **in progress** · **done**.
 
-## Phase 1 — Finish the phone address book + daily-driver web (in progress)
+**Phase 1 complete (2026-12-28/29).** Shipped in commit `4cd48cb` + `7f14fa4`:
+web sort/bulk/label color/PWA offline (deployed `contactsx:egghead20261228-1720`),
+Android **v1.2.0** (release id 225, `contactsx-native-v1.2.0.apk` 8,013,646 B,
+SHA-256 `f757fd4e9480883fb6e775421d3a4069ef7aedab63a61df02f67c20e894b72f3`,
+versionCode 10200, 11 JVM tests, cert `66948af3…cf3ddf`, verified anonymously),
+M4.3 decision recorded in [`M4.3-decision.md`](M4.3-decision.md). Live checks:
+sort + bulk + label PATCH/DELETE through Cloudflare (192 contacts, trash 0, QA
+data cleaned), browser smoke for sort/bulk bar/label color form, and offline
+reload served 192 contacts from the service-worker cache.
+
+## Phase 1 — Finish the phone address book + daily-driver web (done)
 
 | # | Item | Where | Acceptance |
 |---|---|---|---|
@@ -22,7 +32,7 @@ Status: **planned** · **in progress** · **done**.
 | 1.9 | Android v1.2.0 release | Forgejo `contactsx-releases` | anonymous download sha256 match, badging, signer cert, docs updated |
 | 1.10 | M4.3 decision record: native system contacts vs DAVx⁵ | `docs/` | decision: use DAVx⁵ + CardDAV (covers dialer/caller ID/SMS); no SyncAdapter until a concrete gap is proven |
 
-## Phase 2 — Account & ecosystem integration
+## Phase 2 — Account & ecosystem integration (next)
 
 | # | Item | Where | Acceptance |
 |---|---|---|---|

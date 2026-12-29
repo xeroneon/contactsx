@@ -20,6 +20,8 @@ native Android client.
 - **CardDAV server** at `/carddav` (DAVx⁵ / any CardDAV client; account email + password
   or device token as Basic auth; discovery, PROPFIND, REPORT, vCard PUT/GET/DELETE)
 - **Calendar feed** of birthdays and anniversaries (private per-user ICS URL, rotate in Settings)
+- Sort options (display / first / last name / company), bulk actions (add/remove label, move to trash),
+  label color editing, PWA offline shell with cached contact list
 - Multi-user accounts with first-user admin bootstrap and per-user contact isolation
 - Security: scrypt passwords, login/signup/password rate limiting, device/session list +
   revoke, password change (revokes other sessions), CSRF origin check
@@ -47,9 +49,11 @@ See [docs/PLAN.md](docs/PLAN.md) for the M0–M2 build and parity table,
 Native Kotlin/Compose app in `apps/android`. Signed releases are published to
 Forgejo `xeroneon/contactsx-releases` (Obtainium: source Forgejo,
 `https://git.xeroneon.dev/xeroneon/contactsx-releases`, regex `[.]apk`, version
-by tag name). v1.1 adds photo upload/remove, full address/website/relation
-editing, label management, Trash (restore / delete forever), share contact
-vCard, and the calendar feed URL. See [docs/build-apk.md](docs/build-apk.md).
+by tag name). v1.2 adds Settings devices/sessions + revoke, change password,
+primary selection, merge duplicates, Android share-sheet capture, label
+rename/color, Trash, photos, full field editing and calendar feed URL. See
+[docs/build-apk.md](docs/build-apk.md) and the
+[remaining plan](docs/PLAN-REMAINING.md).
 
 ## Development
 

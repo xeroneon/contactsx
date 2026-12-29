@@ -6,17 +6,25 @@ minSdk 26, compile/target 36). Public APK channel: Forgejo
 `https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
 regex `[.]apk`, version by release tag name).
 
-Latest: **v1.1.0** (`android-v1.1.0`, Forgejo release id 224) — adds photo
+Latest: **v1.2.0** (`android-v1.2.0`, Forgejo release id 225) — adds Settings
+Devices & sessions (revoke one / sign out other devices), change password,
+primary email/phone/address star buttons, Merge duplicates screen, share-sheet
+capture (`ACTION_SEND` text/vCard + `ACTION_PROCESS_TEXT`), label rename/color
+dialog. Asset `contactsx-native-v1.2.0.apk` **8,013,646 bytes**, SHA-256
+`f757fd4e9480883fb6e775421d3a4069ef7aedab63a61df02f67c20e894b72f3`,
+versionCode 10200, versionName 1.2.0, 11 JVM tests, same signing cert
+`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built
+from clean worktree at commit `7f14fa4`; verified anonymously (sha256 match,
+aapt2 badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
+(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+
+Previous: **v1.1.0** (`android-v1.1.0`, Forgejo release id 224) — adds photo
 upload/remove (gallery picker, ≤3 MB), full editor (addresses, websites,
 relations), Trash screen (restore / delete forever / empty), share contact as
 vCard, label add/delete in Settings, calendar feed URL + copy. Asset
 `contactsx-native-v1.1.0.apk` **7,980,694 bytes**, SHA-256
 `36915f47fb7322752319280e5e37c99ca5960d150da8e0d91b0dcaaffd54a3ea`,
-versionCode 10100, versionName 1.1.0, 8 JVM tests, same signing cert
-`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built
-from clean worktree at commit `8ca8667`; verified anonymously (sha256 match,
-aapt2 badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
-(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+versionCode 10100, versionName 1.1.0, 8 JVM tests, same signing cert.
 
 Previous: **v1.0.0** (`android-v1.0.0`, Forgejo release id 220, asset id 198) —
 first release: login with server URL, grouped contact list with avatars/photos,
