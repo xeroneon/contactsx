@@ -209,3 +209,36 @@ data class ContactInput(
     val relations: List<RelationInput> = emptyList(),
     val labelIds: List<String> = emptyList(),
 )
+
+@Serializable
+data class TrashItemDto(
+    val id: String,
+    val displayName: String = "",
+    val primaryEmail: String = "",
+    val primaryPhone: String = "",
+    val company: String = "",
+    val hasPhoto: Boolean = false,
+    val photoUpdatedAt: String? = null,
+    val deletedAt: String = "",
+)
+
+@Serializable
+data class TrashListData(
+    val contacts: List<TrashItemDto> = emptyList(),
+    val total: Int = 0,
+)
+
+@Serializable
+data class EmptyTrashData(val purged: Int = 0)
+
+@Serializable
+data class LabelCreateRequest(val name: String)
+
+@Serializable
+data class LabelData(val label: LabelDto)
+
+@Serializable
+data class CalendarFeedData(val url: String = "", val token: String = "")
+
+@Serializable
+data class PhotoData(val hasPhoto: Boolean = false, val photoUpdatedAt: String? = null)

@@ -14,8 +14,15 @@ native Android client.
 - Labels / groups with colors and per-label counts, favorites (starred)
 - Birthdays, anniversaries, nicknames, company / job title / department, notes
 - Merge duplicates (email, phone or name matches)
-- Import and export Google Contacts CSV and vCard (.vcf)
+- Trash with 30-day retention: delete → Undo, restore, delete forever, empty trash
+- Import and export Google Contacts CSV and vCard (.vcf); `scripts/google-people-export.py`
+  migrates a Google account (People API → CSV + photos)
+- **CardDAV server** at `/carddav` (DAVx⁵ / any CardDAV client; account email + password
+  or device token as Basic auth; discovery, PROPFIND, REPORT, vCard PUT/GET/DELETE)
+- **Calendar feed** of birthdays and anniversaries (private per-user ICS URL, rotate in Settings)
 - Multi-user accounts with first-user admin bootstrap and per-user contact isolation
+- Security: scrypt passwords, login/signup/password rate limiting, device/session list +
+  revoke, password change (revokes other sessions), CSRF origin check
 - One origin; web uses an HttpOnly session cookie, Android uses a revocable bearer token
 
 ## Architecture
@@ -30,7 +37,8 @@ pnpm + Turborepo monorepo:
 - `packages/db` — SQLite schema and repos
 - `packages/ui` — design tokens
 
-See [docs/PLAN.md](docs/PLAN.md) for the parity table, data model and milestones,
+See [docs/PLAN.md](docs/PLAN.md) for the M0–M2 build and parity table,
+[docs/ROADMAP.md](docs/ROADMAP.md) for M3+ (safety, CardDAV, ecosystem, sharing),
 [docs/DEPLOY.md](docs/DEPLOY.md) for the live deployment and
 [docs/build-apk.md](docs/build-apk.md) for Android releases.
 
@@ -39,8 +47,9 @@ See [docs/PLAN.md](docs/PLAN.md) for the parity table, data model and milestones
 Native Kotlin/Compose app in `apps/android`. Signed releases are published to
 Forgejo `xeroneon/contactsx-releases` (Obtainium: source Forgejo,
 `https://git.xeroneon.dev/xeroneon/contactsx-releases`, regex `[.]apk`, version
-by tag name). The latest APK is `contactsx-native-v1.0.0.apk` on release
-`android-v1.0.0`; see [docs/build-apk.md](docs/build-apk.md) for build details.
+by tag name). v1.1 adds photo upload/remove, full address/website/relation
+editing, label management, Trash (restore / delete forever), share contact
+vCard, and the calendar feed URL. See [docs/build-apk.md](docs/build-apk.md).
 
 ## Development
 
@@ -52,6 +61,19 @@ pnpm dev            # API :3311 + web :3316 (proxies /api)
 
 Data lives in `CONTACTSX_DATA_DIR` (default `.data`): `contactsx.db`.
 
+## Connecting clients
+
+- **CardDAV** (DAVx⁵, Apple Contacts, Thunderbird): account URL
+  `https://contacts.xeroneon.dev/carddav/`, username = ContactsX email,
+  password = account password (or a device token).
+- **Birthday calendar feed:** Settings → Calendar feed → Copy URL, then add it as
+  a subscribed calendar in CalendarX / any ICS client.
+- **Google migration:** export from Google People API and import:
+  ```bash
+  python3 scripts/google-people-export.py --out contacts-google.csv
+  python3 scripts/google-people-export.py --import --server https://contacts.xeroneon.dev --token-file ~/.contactsx-token
+  ```
+
 ## Configuration
 
 | Variable | Default | Purpose |
@@ -62,6 +84,9 @@ Data lives in `CONTACTSX_DATA_DIR` (default `.data`): `contactsx.db`.
 | `CONTACTSX_PUBLIC_URL` | `http://localhost:3310` | Public origin (cookie `Secure` + CSRF origin list) |
 | `CONTACTSX_ALLOW_SIGNUP` | `true` | Set `false` after creating your account |
 | `CONTACTSX_SESSION_TTL_DAYS` | `30` | Session lifetime |
+| `CONTACTSX_RATELIMIT_LOGIN_MAX` | `10` | Login attempts per account per 15 min |
+| `CONTACTSX_RATELIMIT_SIGNUP_MAX` | `10` | Signups per IP per hour |
+| `CONTACTSX_RATELIMIT_PASSWORD_MAX` | `5` | Password-change attempts per 15 min |
 
 ## License
 

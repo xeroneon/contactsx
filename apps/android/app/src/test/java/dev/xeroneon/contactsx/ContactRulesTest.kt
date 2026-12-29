@@ -75,4 +75,24 @@ class ContactRulesTest {
         assertEquals(0xFF14B8A6.toInt(), ContactRules.parseHexColor("#14b8a6"))
         assertEquals(ContactRules.parseHexColor("#zzzzzz"), 0xFF14B8A6.toInt())
     }
+
+    @Test
+    fun vcardSerialisesNameEmailPhoneAndLabels() {
+        val contact = dev.xeroneon.contactsx.data.ContactDto(
+            id = "cnt_1",
+            displayName = "Ada Lovelace",
+            givenName = "Ada",
+            familyName = "Lovelace",
+            emails = listOf(dev.xeroneon.contactsx.data.EmailDto(label = "work", value = "ada@example.org", primary = true)),
+            phones = listOf(dev.xeroneon.contactsx.data.PhoneDto(label = "mobile", value = "+1 555 0100", primary = true)),
+            labels = listOf(dev.xeroneon.contactsx.data.LabelDto(id = "l1", name = "ICE", color = "#14b8a6")),
+        )
+        val vcard = ContactRules.toVcard(contact)
+        assertTrue(vcard.startsWith("BEGIN:VCARD\r\nVERSION:3.0\r\n"))
+        assertTrue(vcard.contains("FN:Ada Lovelace"))
+        assertTrue(vcard.contains("EMAIL;TYPE=WORK:ada@example.org"))
+        assertTrue(vcard.contains("TEL;TYPE=CELL:+1 555 0100"))
+        assertTrue(vcard.contains("CATEGORIES:ICE"))
+        assertTrue(vcard.endsWith("END:VCARD\r\n"))
+    }
 }

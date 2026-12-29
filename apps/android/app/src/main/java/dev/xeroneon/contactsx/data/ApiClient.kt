@@ -170,6 +170,82 @@ class ApiClient(private val http: OkHttpClient = defaultHttpClient()) {
         return execute(origin, token, "/api/v1/contacts/${enc(id)}/star", "PATCH", body, ContactData.serializer())
     }
 
+    suspend fun listTrash(origin: String, token: String): ApiResult<TrashListData> =
+        execute(origin, token, "/api/v1/contacts/trash", "GET", null, TrashListData.serializer())
+
+    suspend fun restoreContact(origin: String, token: String, id: String): ApiResult<ContactData> =
+        execute(origin, token, "/api/v1/contacts/${enc(id)}/restore", "POST", "{}", ContactData.serializer())
+
+    suspend fun purgeContact(origin: String, token: String, id: String): ApiResult<DeleteData> =
+        execute(origin, token, "/api/v1/contacts/${enc(id)}/purge", "DELETE", null, DeleteData.serializer())
+
+    suspend fun emptyTrash(origin: String, token: String): ApiResult<EmptyTrashData> =
+        execute(origin, token, "/api/v1/contacts/trash", "DELETE", null, EmptyTrashData.serializer())
+
+    suspend fun createLabel(origin: String, token: String, name: String): ApiResult<LabelData> {
+        val body = ApiJson.encodeToString(LabelCreateRequest.serializer(), LabelCreateRequest(name))
+        return execute(origin, token, "/api/v1/labels", "POST", body, LabelData.serializer())
+    }
+
+    suspend fun deleteLabel(origin: String, token: String, id: String): ApiResult<DeleteData> =
+        execute(origin, token, "/api/v1/labels/${enc(id)}", "DELETE", null, DeleteData.serializer())
+
+    suspend fun calendarFeed(origin: String, token: String): ApiResult<CalendarFeedData> =
+        execute(origin, token, "/api/v1/calendar-feed", "GET", null, CalendarFeedData.serializer())
+
+    private suspend fun uploadBytes(
+        origin: String,
+        token: String,
+        path: String,
+        method: String,
+        bytes: ByteArray,
+        mime: String,
+        serializer: KSerializer<PhotoData>,
+    ): ApiResult<PhotoData> = withContext(Dispatchers.IO) {
+        try {
+            val builder = Request.Builder()
+                .url(base(origin) + path)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+            val body = bytes.toRequestBody(mime.toMediaType())
+            if (method == "PUT") builder.put(body) else builder.post(body)
+            http.newCall(builder.build()).execute().use { resp ->
+                val text = resp.body?.string() ?: ""
+                if (!resp.isSuccessful) {
+                    val err = runCatching {
+                        ApiJson.decodeFromString(ApiEnvelope.serializer(ApiErrorDto.serializer()), text).error
+                    }.getOrNull()
+                    return@withContext ApiResult.Err(
+                        err?.message ?: "Upload failed (${resp.code})",
+                        err?.code ?: "",
+                        resp.code,
+                    )
+                }
+                val env = runCatching {
+                    ApiJson.decodeFromString(ApiEnvelope.serializer(serializer), text)
+                }.getOrNull()
+                if (env?.ok == true && env.data != null) ApiResult.Ok(env.data)
+                else ApiResult.Err("Unexpected response from the server.")
+            }
+        } catch (e: IOException) {
+            ApiResult.Err("Can't reach the server. Check your connection.", network = true)
+        } catch (e: Exception) {
+            ApiResult.Err(e.message ?: "Upload failed.")
+        }
+    }
+
+    suspend fun uploadPhoto(
+        origin: String,
+        token: String,
+        id: String,
+        bytes: ByteArray,
+        mime: String,
+    ): ApiResult<PhotoData> =
+        uploadBytes(origin, token, "/api/v1/contacts/${enc(id)}/photo", "PUT", bytes, mime, PhotoData.serializer())
+
+    suspend fun deletePhoto(origin: String, token: String, id: String): ApiResult<PhotoData> =
+        execute(origin, token, "/api/v1/contacts/${enc(id)}/photo", "DELETE", null, PhotoData.serializer())
+
     suspend fun fetchPhoto(
         origin: String,
         token: String,

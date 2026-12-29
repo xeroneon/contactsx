@@ -22,6 +22,7 @@ import dev.xeroneon.contactsx.ui.screens.ContactEditScreen
 import dev.xeroneon.contactsx.ui.screens.ContactsListScreen
 import dev.xeroneon.contactsx.ui.screens.LoginScreen
 import dev.xeroneon.contactsx.ui.screens.SettingsScreen
+import dev.xeroneon.contactsx.ui.screens.TrashScreen
 import dev.xeroneon.contactsx.ui.theme.ContactsXTheme
 import dev.xeroneon.contactsx.ui.theme.LocalCt
 
@@ -40,6 +41,7 @@ fun ContactsXApp(app: ContactsXApplication) {
                     val detail = controller.detail
                     when {
                         editor != null -> ContactEditScreen(controller)
+                        controller.trashOpen -> TrashScreen(controller)
                         controller.settingsOpen -> SettingsScreen(controller)
                         detail != null || controller.detailLoading -> ContactDetailScreen(controller)
                         else -> ContactsListScreen(controller)

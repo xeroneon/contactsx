@@ -12,6 +12,7 @@ import dev.xeroneon.contactsx.data.ContactSummaryDto
 import dev.xeroneon.contactsx.data.LabelDto
 import dev.xeroneon.contactsx.data.MeData
 import dev.xeroneon.contactsx.data.PhotoCache
+import dev.xeroneon.contactsx.data.TrashItemDto
 import dev.xeroneon.contactsx.data.UserDto
 import dev.xeroneon.contactsx.domain.ContactRules
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,12 @@ sealed interface ContactFilter {
 }
 
 data class EditorTarget(val contact: ContactDto?)
+
+data class PhotoChange(
+    val bytes: ByteArray? = null,
+    val mime: String = "image/jpeg",
+    val remove: Boolean = false,
+)
 
 /** App state holder: session, contacts list/detail, filters and API mutations. */
 class ContactsXController(private val app: ContactsXApplication) {
@@ -83,6 +90,14 @@ class ContactsXController(private val app: ContactsXApplication) {
     var loginError by mutableStateOf<String?>(null)
         private set
     var notice by mutableStateOf<String?>(null)
+        private set
+    var trashOpen by mutableStateOf(false)
+        private set
+    var trash by mutableStateOf<List<TrashItemDto>>(emptyList())
+        private set
+    var trashLoading by mutableStateOf(false)
+        private set
+    var feedUrl by mutableStateOf<String?>(null)
         private set
 
     val currentToken: String?
@@ -245,6 +260,9 @@ class ContactsXController(private val app: ContactsXApplication) {
         detail = null
         editor = null
         settingsOpen = false
+        trashOpen = false
+        trash = emptyList()
+        feedUrl = null
         notice = null
         error = null
         offline = false
@@ -337,19 +355,160 @@ class ContactsXController(private val app: ContactsXApplication) {
         editor = null
     }
 
-    suspend fun saveContact(input: ContactInput, existing: ContactDto?): String? {
+    suspend fun saveContact(
+        input: ContactInput,
+        existing: ContactDto?,
+        photo: PhotoChange? = null,
+    ): String? {
         val t = token ?: return "Not signed in."
         val res = if (existing == null) api.createContact(origin, t, input) else api.updateContact(origin, t, existing.id, input)
         return when (res) {
             is ApiResult.Ok -> {
+                var saved = res.value.contact
+                var photoError: String? = null
+                if (photo?.remove == true && existing != null) {
+                    when (val r = api.deletePhoto(origin, t, saved.id)) {
+                        is ApiResult.Ok -> {}
+                        is ApiResult.Err -> photoError = r.message
+                    }
+                } else if (photo?.bytes != null) {
+                    when (val r = api.uploadPhoto(origin, t, saved.id, photo.bytes, photo.mime)) {
+                        is ApiResult.Ok -> {}
+                        is ApiResult.Err -> photoError = r.message
+                    }
+                }
+                if (photoError == null && photo != null && (photo.remove || photo.bytes != null)) {
+                    when (val fresh = api.getContact(origin, t, saved.id)) {
+                        is ApiResult.Ok -> saved = fresh.value.contact
+                        is ApiResult.Err -> {}
+                    }
+                }
                 editor = null
-                detail = res.value.contact
+                detail = saved
                 loadContactsAsync()
+                if (photoError != null) {
+                    error = "Contact saved, but photo failed: $photoError"
+                }
                 null
             }
             is ApiResult.Err -> {
                 if (res.status == 401) signOutLocal()
                 res.message
+            }
+        }
+    }
+
+    fun openTrash() {
+        trashOpen = true
+        loadTrash()
+    }
+
+    fun closeTrash() {
+        trashOpen = false
+    }
+
+    private fun loadTrash() {
+        val t = token ?: return
+        scope.launch {
+            trashLoading = true
+            when (val res = api.listTrash(origin, t)) {
+                is ApiResult.Ok -> trash = res.value.contacts
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else error = res.message
+                }
+            }
+            trashLoading = false
+        }
+    }
+
+    fun restoreTrashItem(id: String) {
+        val t = token ?: return
+        scope.launch {
+            when (val res = api.restoreContact(origin, t, id)) {
+                is ApiResult.Ok -> {
+                    trashOpen = false
+                    filter = ContactFilter.All
+                    query = ""
+                    detail = res.value.contact
+                    loadContactsAsync()
+                }
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else error = res.message
+                }
+            }
+        }
+    }
+
+    fun purgeTrashItem(id: String) {
+        val t = token ?: return
+        scope.launch {
+            when (val res = api.purgeContact(origin, t, id)) {
+                is ApiResult.Ok -> {
+                    trash = trash.filter { it.id != id }
+                    loadContactsAsync()
+                }
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else error = res.message
+                }
+            }
+        }
+    }
+
+    fun emptyTrash() {
+        val t = token ?: return
+        scope.launch {
+            when (val res = api.emptyTrash(origin, t)) {
+                is ApiResult.Ok -> {
+                    trash = emptyList()
+                    loadContactsAsync()
+                }
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else error = res.message
+                }
+            }
+        }
+    }
+
+    suspend fun addLabel(name: String): String? {
+        val t = token ?: return "Not signed in."
+        val clean = name.trim()
+        if (clean.isEmpty()) return "Enter a label name."
+        return when (val res = api.createLabel(origin, t, clean)) {
+            is ApiResult.Ok -> {
+                labels = labels + res.value.label
+                null
+            }
+            is ApiResult.Err -> {
+                if (res.status == 401) signOutLocal()
+                res.message
+            }
+        }
+    }
+
+    suspend fun removeLabel(id: String): String? {
+        val t = token ?: return "Not signed in."
+        return when (val res = api.deleteLabel(origin, t, id)) {
+            is ApiResult.Ok -> {
+                labels = labels.filter { it.id != id }
+                contacts = contacts.map { c -> c.copy(labels = c.labels.filter { it.id != id }) }
+                detail = detail?.let { c -> c.copy(labels = c.labels.filter { it.id != id }) }
+                null
+            }
+            is ApiResult.Err -> {
+                if (res.status == 401) signOutLocal()
+                res.message
+            }
+        }
+    }
+
+    fun loadCalendarFeed() {
+        val t = token ?: return
+        scope.launch {
+            when (val res = api.calendarFeed(origin, t)) {
+                is ApiResult.Ok -> feedUrl = res.value.url
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else error = res.message
+                }
             }
         }
     }
@@ -423,6 +582,6 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     companion object {
         const val DEFAULT_ORIGIN = "https://contacts.xeroneon.dev"
-        const val APP_VERSION = "1.0.0"
+        const val APP_VERSION = "1.1.0"
     }
 }

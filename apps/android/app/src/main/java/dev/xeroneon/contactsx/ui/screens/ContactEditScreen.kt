@@ -1,6 +1,8 @@
 package dev.xeroneon.contactsx.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -54,6 +57,7 @@ import dev.xeroneon.contactsx.data.PhoneInput
 import dev.xeroneon.contactsx.data.RelationInput
 import dev.xeroneon.contactsx.data.UrlInput
 import dev.xeroneon.contactsx.ui.ContactsXController
+import dev.xeroneon.contactsx.ui.PhotoChange
 import dev.xeroneon.contactsx.ui.components.CtErrorBanner
 import dev.xeroneon.contactsx.ui.components.CtPrimaryButton
 import dev.xeroneon.contactsx.ui.components.CtTextField
@@ -62,11 +66,23 @@ import kotlinx.coroutines.launch
 
 private data class EmailDraft(val key: Int, val label: String, val value: String)
 private data class PhoneDraft(val key: Int, val label: String, val value: String)
+private data class AddressDraft(
+    val key: Int,
+    val label: String,
+    val street: String,
+    val city: String,
+    val region: String,
+    val postalCode: String,
+    val country: String,
+)
+private data class UrlDraft(val key: Int, val label: String, val value: String)
+private data class RelDraft(val key: Int, val label: String, val name: String)
 
 @Composable
 fun ContactEditScreen(controller: ContactsXController) {
     val colors = LocalCt.current
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val base: ContactDto? = controller.editor?.contact
     val keyBase = base?.id ?: "new"
 
@@ -94,12 +110,52 @@ fun ContactEditScreen(controller: ContactsXController) {
             addAll((base?.phones ?: emptyList()).mapIndexed { i, p -> PhoneDraft(i + 1, p.label, p.value) })
         }
     }
+    val addresses = remember(keyBase) {
+        mutableStateListOf<AddressDraft>().apply {
+            addAll(
+                (base?.addresses ?: emptyList()).mapIndexed { i, a ->
+                    AddressDraft(i + 1, a.label, a.street, a.city, a.region, a.postalCode, a.country)
+                },
+            )
+        }
+    }
+    val urls = remember(keyBase) {
+        mutableStateListOf<UrlDraft>().apply {
+            addAll((base?.urls ?: emptyList()).mapIndexed { i, u -> UrlDraft(i + 1, u.label, u.value) })
+        }
+    }
+    val relations = remember(keyBase) {
+        mutableStateListOf<RelDraft>().apply {
+            addAll((base?.relations ?: emptyList()).mapIndexed { i, r -> RelDraft(i + 1, r.label, r.name) })
+        }
+    }
     val selectedLabels = remember(keyBase) {
         mutableStateListOf<String>().apply { addAll(base?.labels?.map { it.id } ?: emptyList()) }
     }
     var keySeq by remember(keyBase) { mutableStateOf(100) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var photoBytes by remember(keyBase) { mutableStateOf<ByteArray?>(null) }
+    var photoMime by remember(keyBase) { mutableStateOf("image/jpeg") }
+    var removePhoto by remember(keyBase) { mutableStateOf(false) }
+
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            when {
+                bytes == null -> error = "Could not read that image."
+                bytes.size > 3 * 1024 * 1024 -> error = "Photo must be 3 MB or smaller."
+                else -> {
+                    photoBytes = bytes
+                    photoMime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                    removePhoto = false
+                    error = null
+                }
+            }
+        }
+    }
 
     BackHandler { if (!busy) controller.closeEditor() }
 
@@ -126,12 +182,25 @@ fun ContactEditScreen(controller: ContactsXController) {
             phones = phones.filter { it.value.isNotBlank() }.mapIndexed { i, p ->
                 PhoneInput(p.label.trim().ifBlank { "other" }, p.value.trim(), i == 0)
             },
-            // Preserve fields the mobile editor does not expose yet.
-            addresses = base?.addresses?.map {
-                AddressInput(it.label, it.street, it.city, it.region, it.postalCode, it.country, it.primary)
-            } ?: emptyList(),
-            urls = base?.urls?.map { UrlInput(it.label, it.value) } ?: emptyList(),
-            relations = base?.relations?.map { RelationInput(it.label, it.name) } ?: emptyList(),
+            addresses = addresses
+                .filter { listOf(it.street, it.city, it.region, it.postalCode, it.country).any { v -> v.isNotBlank() } }
+                .mapIndexed { i, a ->
+                    AddressInput(
+                        label = a.label.trim().ifBlank { "other" },
+                        street = a.street.trim(),
+                        city = a.city.trim(),
+                        region = a.region.trim(),
+                        postalCode = a.postalCode.trim(),
+                        country = a.country.trim(),
+                        primary = i == 0,
+                    )
+                },
+            urls = urls.filter { it.value.isNotBlank() }.map {
+                UrlInput(it.label.trim().ifBlank { "website" }, it.value.trim())
+            },
+            relations = relations.filter { it.name.isNotBlank() }.map {
+                RelationInput(it.label.trim().ifBlank { "relation" }, it.name.trim())
+            },
             labelIds = selectedLabels.toList(),
         )
         val hasIdentity = input.givenName.isNotBlank() || input.familyName.isNotBlank() ||
@@ -143,8 +212,13 @@ fun ContactEditScreen(controller: ContactsXController) {
         }
         error = null
         busy = true
+        val photoChange = when {
+            photoBytes != null -> PhotoChange(photoBytes, photoMime, false)
+            removePhoto -> PhotoChange(remove = true)
+            else -> null
+        }
         scope.launch {
-            val err = controller.saveContact(input, base)
+            val err = controller.saveContact(input, base, photoChange)
             busy = false
             if (err != null) error = err
         }
@@ -206,6 +280,26 @@ fun ContactEditScreen(controller: ContactsXController) {
                 }
                 CtTextField(displayName, { displayName = it }, "Display name", placeholder = "Computed from names if empty")
                 CtTextField(nickname, { nickname = it }, "Nickname")
+            }
+
+            EditSection("Photo") {
+                val status = when {
+                    photoBytes != null -> "New photo selected (${(photoBytes?.size ?: 0) / 1024} KB) — uploads on save"
+                    removePhoto -> "Photo will be removed on save"
+                    base?.hasPhoto == true -> "Current photo will be kept"
+                    else -> "No photo"
+                }
+                Text(status, color = colors.textMuted, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { pickPhoto.launch("image/*") }, enabled = !busy) {
+                        Text("Choose photo", color = colors.accentStrong)
+                    }
+                    if (photoBytes != null || (base?.hasPhoto == true && !removePhoto)) {
+                        TextButton(onClick = { photoBytes = null; removePhoto = true }) {
+                            Text("Remove photo", color = colors.danger)
+                        }
+                    }
+                }
             }
 
             EditSection("Email") {
@@ -276,6 +370,76 @@ fun ContactEditScreen(controller: ContactsXController) {
                 CtTextField(department, { department = it }, "Department")
             }
 
+            EditSection("Addresses") {
+                addresses.forEachIndexed { index, draft ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CtTextField(draft.label, { addresses[index] = draft.copy(label = it) }, "Label", modifier = Modifier.width(86.dp))
+                            CtTextField(draft.street, { addresses[index] = draft.copy(street = it) }, "Street", modifier = Modifier.weight(1f))
+                            IconButton(onClick = { addresses.removeAt(index) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Remove address", tint = colors.textMuted)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CtTextField(draft.city, { addresses[index] = draft.copy(city = it) }, "City", modifier = Modifier.weight(1f))
+                            CtTextField(draft.region, { addresses[index] = draft.copy(region = it) }, "Region", modifier = Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CtTextField(draft.postalCode, { addresses[index] = draft.copy(postalCode = it) }, "Postal code", modifier = Modifier.weight(1f))
+                            CtTextField(draft.country, { addresses[index] = draft.copy(country = it) }, "Country", modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+                TextButton(onClick = {
+                    keySeq += 1
+                    addresses.add(AddressDraft(keySeq, "home", "", "", "", "", ""))
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = colors.accentStrong)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add address", color = colors.accentStrong)
+                }
+            }
+
+            EditSection("Websites") {
+                urls.forEachIndexed { index, draft ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CtTextField(draft.label, { urls[index] = draft.copy(label = it) }, "Label", modifier = Modifier.width(86.dp))
+                        CtTextField(draft.value, { urls[index] = draft.copy(value = it) }, "URL", modifier = Modifier.weight(1f))
+                        IconButton(onClick = { urls.removeAt(index) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Remove website", tint = colors.textMuted)
+                        }
+                    }
+                }
+                TextButton(onClick = {
+                    keySeq += 1
+                    urls.add(UrlDraft(keySeq, "website", ""))
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = colors.accentStrong)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add website", color = colors.accentStrong)
+                }
+            }
+
+            EditSection("Relations") {
+                relations.forEachIndexed { index, draft ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CtTextField(draft.label, { relations[index] = draft.copy(label = it) }, "Label", modifier = Modifier.width(86.dp))
+                        CtTextField(draft.name, { relations[index] = draft.copy(name = it) }, "Name", modifier = Modifier.weight(1f))
+                        IconButton(onClick = { relations.removeAt(index) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Remove relation", tint = colors.textMuted)
+                        }
+                    }
+                }
+                TextButton(onClick = {
+                    keySeq += 1
+                    relations.add(RelDraft(keySeq, "friend", ""))
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = colors.accentStrong)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add relation", color = colors.accentStrong)
+                }
+            }
+
             EditSection("Details") {
                 CtTextField(birthday, { birthday = it }, "Birthday", placeholder = "YYYY-MM-DD")
                 CtTextField(anniversary, { anniversary = it }, "Anniversary", placeholder = "YYYY-MM-DD")
@@ -323,13 +487,6 @@ fun ContactEditScreen(controller: ContactsXController) {
                     singleLine = false,
                     minLines = 4,
                 )
-                if (base != null && (base.addresses.isNotEmpty() || base.urls.isNotEmpty() || base.relations.isNotEmpty())) {
-                    Text(
-                        "Addresses, websites and relations are kept as-is; edit those on the web app.",
-                        color = colors.textSubtle,
-                        fontSize = 12.sp,
-                    )
-                }
             }
 
             CtPrimaryButton(

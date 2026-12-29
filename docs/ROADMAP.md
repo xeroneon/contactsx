@@ -7,13 +7,24 @@ homelab, and closing the remaining Google Contacts parity gaps.
 Status legend: **done** · **in progress** · planned.
 Live: `https://contacts.xeroneon.dev` · Android: `xeroneon/contactsx-releases`.
 
+**Progress (2026-12-28 night):** M3 all done (backup online snapshot + restore
+drill verified; rate limiting, password change, sessions API + web Settings;
+trash/restore/undo; Google export/import script committed). M4.1 CardDAV done
+and verified through Cloudflare (OPTIONS, discovery, PROPFIND depth 1 = 192
+vCards, REPORT, PUT/GET/DELETE). M4.2 Android **v1.1.0** built (photo
+upload/remove, addresses/websites/relations editing, label add/delete, Trash
+screen, share vCard, calendar feed copy). M5.1 birthday/anniversary ICS feed
+done (web Settings + API; subscribe from CalendarX). Remaining: M4.2 Android
+sessions/password UI, M4.3 native sync evaluation, M5.2 MailX integration,
+M5.3 Android share-sheet capture, M6 sharing/multi-user, M7 polish.
+
 ## Milestone overview
 
 | Milestone | Theme | Outcome |
 |---|---|---|
-| **M3** | Safe to switch | Consistent off-site backups + restore drill, login rate limiting, password change, device/session management, trash with restore/undo, committed Google import tool |
-| **M4** | Phone address book | CardDAV server (DAVx⁵ / any CardDAV client), Android v1.1 parity (photo upload, full field editing, label management, share vCard, trash) |
-| **M5** | Homelab ecosystem | Birthday/anniversary ICS feed, MailX compose autocomplete + "Add to ContactsX", Android share-sheet capture |
+| **M3** | Safe to switch — **done** | Consistent off-site backups + restore drill, login rate limiting, password change, device/session management, trash with restore/undo, committed Google import tool |
+| **M4** | Phone address book — **CardDAV done, Android v1.1 done** | CardDAV server (DAVx⁵ / any CardDAV client), Android v1.1 parity (photo upload, full field editing, label management, share vCard, trash; sessions/password UI still planned) |
+| **M5** | Homelab ecosystem — **ICS feed done** | Birthday/anniversary ICS feed, MailX compose autocomplete + "Add to ContactsX", Android share-sheet capture |
 | **M6** | Sharing & multi-user | Shared family address book / shared labels, multi-user admin, audit log |
 | **M7** | Polish | PWA offline, gender & custom dates, sort options, label colors, bulk actions, duplicate merge on Android, import column mapping |
 

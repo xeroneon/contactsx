@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +53,7 @@ import dev.xeroneon.contactsx.data.AddressDto
 import dev.xeroneon.contactsx.data.ContactDto
 import dev.xeroneon.contactsx.data.EmailDto
 import dev.xeroneon.contactsx.data.PhoneDto
+import dev.xeroneon.contactsx.domain.ContactRules
 import dev.xeroneon.contactsx.ui.ContactsXController
 import dev.xeroneon.contactsx.ui.components.CtAvatar
 import dev.xeroneon.contactsx.ui.components.CtErrorBanner
@@ -111,6 +113,17 @@ fun ContactDetailScreen(controller: ContactsXController) {
         }
     }
 
+    fun shareContact() {
+        runCatching {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/x-vcard"
+                putExtra(Intent.EXTRA_SUBJECT, contact.displayName)
+                putExtra(Intent.EXTRA_TEXT, ContactRules.toVcard(contact))
+            }
+            context.startActivity(Intent.createChooser(send, "Share contact"))
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         Row(
             modifier = Modifier
@@ -130,6 +143,9 @@ fun ContactDetailScreen(controller: ContactsXController) {
                     contentDescription = if (contact.starred) "Unstar" else "Star",
                     tint = if (contact.starred) Color(0xFFFACC15) else colors.textMuted,
                 )
+            }
+            IconButton(onClick = { shareContact() }) {
+                Icon(Icons.Default.Share, contentDescription = "Share contact", tint = colors.textMuted)
             }
             IconButton(onClick = { controller.startEdit(contact) }) {
                 Icon(Icons.Default.Edit, contentDescription = "Edit", tint = colors.textMuted)

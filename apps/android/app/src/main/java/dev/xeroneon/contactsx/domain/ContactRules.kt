@@ -1,5 +1,6 @@
 package dev.xeroneon.contactsx.domain
 
+import dev.xeroneon.contactsx.data.ContactDto
 import dev.xeroneon.contactsx.data.ContactSummaryDto
 import java.text.Normalizer
 
@@ -70,6 +71,53 @@ object ContactRules {
         if (cleaned.length != 6) return fallback
         val value = cleaned.toLongOrNull(16) ?: return fallback
         return (0xFF000000L or value).toInt()
+    }
+
+    private fun vcardEscape(value: String): String = value
+        .replace("\\", "\\\\")
+        .replace("\n", "\\n")
+        .replace(",", "\\,")
+        .replace(";", "\\;")
+
+    private fun vcardType(label: String): String = when (label.lowercase()) {
+        "home" -> "HOME"
+        "work" -> "WORK"
+        "mobile", "cell" -> "CELL"
+        "main" -> "MAIN"
+        "fax" -> "FAX"
+        else -> "X-" + label.uppercase().replace(Regex("[^A-Z0-9]"), "-")
+    }
+
+    /** Serialise a contact to vCard 3.0 for the Android share sheet. */
+    fun toVcard(c: ContactDto): String {
+        val lines = mutableListOf(
+            "BEGIN:VCARD",
+            "VERSION:3.0",
+            "FN:" + vcardEscape(c.displayName.ifBlank { "Unnamed contact" }),
+            "N:" + vcardEscape(c.familyName) + ";" + vcardEscape(c.givenName) + ";" +
+                vcardEscape(c.middleName) + ";" + vcardEscape(c.prefix) + ";" + vcardEscape(c.suffix),
+        )
+        if (c.nickname.isNotBlank()) lines += "NICKNAME:" + vcardEscape(c.nickname)
+        if (c.company.isNotBlank() || c.department.isNotBlank()) {
+            lines += "ORG:" + vcardEscape(c.company) + ";" + vcardEscape(c.department)
+        }
+        if (c.jobTitle.isNotBlank()) lines += "TITLE:" + vcardEscape(c.jobTitle)
+        c.emails.forEach { lines += "EMAIL;TYPE=" + vcardType(it.label) + ":" + vcardEscape(it.value) }
+        c.phones.forEach { lines += "TEL;TYPE=" + vcardType(it.label) + ":" + vcardEscape(it.value) }
+        c.addresses.forEach {
+            lines += "ADR;TYPE=" + vcardType(it.label) + ":;;" + vcardEscape(it.street) + ";" +
+                vcardEscape(it.city) + ";" + vcardEscape(it.region) + ";" +
+                vcardEscape(it.postalCode) + ";" + vcardEscape(it.country)
+        }
+        c.urls.forEach { lines += "URL:" + vcardEscape(it.value) }
+        if (c.birthday.isNotBlank()) lines += "BDAY:" + c.birthday
+        if (c.anniversary.isNotBlank()) lines += "ANNIVERSARY:" + c.anniversary
+        if (c.notes.isNotBlank()) lines += "NOTE:" + vcardEscape(c.notes)
+        if (c.labels.isNotEmpty()) {
+            lines += "CATEGORIES:" + c.labels.joinToString(",") { vcardEscape(it.name) }
+        }
+        lines += "END:VCARD"
+        return lines.joinToString("\r\n") + "\r\n"
     }
 
     /** Normalise a user-typed server origin: default https, strip path/trailing slash. */
