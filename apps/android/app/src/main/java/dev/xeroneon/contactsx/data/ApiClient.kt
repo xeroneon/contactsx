@@ -142,6 +142,9 @@ class ApiClient(private val http: OkHttpClient = defaultHttpClient()) {
     suspend fun getContact(origin: String, token: String, id: String): ApiResult<ContactData> =
         execute(origin, token, "/api/v1/contacts/${enc(id)}", "GET", null, ContactData.serializer())
 
+    suspend fun getContactEvents(origin: String, token: String, id: String): ApiResult<ContactEventsData> =
+        execute(origin, token, "/api/v1/contacts/${enc(id)}/events", "GET", null, ContactEventsData.serializer())
+
     suspend fun createContact(origin: String, token: String, input: ContactInput): ApiResult<ContactData> {
         val body = ApiJson.encodeToString(ContactInput.serializer(), input)
         return execute(origin, token, "/api/v1/contacts", "POST", body, ContactData.serializer())

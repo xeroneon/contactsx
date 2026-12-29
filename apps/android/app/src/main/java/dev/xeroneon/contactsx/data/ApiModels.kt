@@ -179,6 +179,20 @@ data class ContactsListData(
 data class ContactData(val contact: ContactDto)
 
 @Serializable
+data class ContactEventDto(
+    val id: String = "",
+    val contactId: String = "",
+    val action: String = "",
+    val note: String = "",
+    val actorEmail: String = "",
+    val actorName: String = "",
+    val createdAt: String = "",
+)
+
+@Serializable
+data class ContactEventsData(val events: List<ContactEventDto> = emptyList())
+
+@Serializable
 data class EmailInput(val label: String, val value: String, val primary: Boolean = false)
 
 @Serializable

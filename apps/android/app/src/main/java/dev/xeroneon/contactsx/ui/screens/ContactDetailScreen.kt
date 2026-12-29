@@ -10,12 +10,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,13 +48,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xeroneon.contactsx.data.AddressDto
+import dev.xeroneon.contactsx.data.ApiResult
+import dev.xeroneon.contactsx.data.ContactEventDto
 import dev.xeroneon.contactsx.data.ContactDto
 import dev.xeroneon.contactsx.data.EmailDto
 import dev.xeroneon.contactsx.data.PhoneDto
@@ -60,9 +68,10 @@ import dev.xeroneon.contactsx.ui.ContactsXController
 import dev.xeroneon.contactsx.ui.components.CtAvatar
 import dev.xeroneon.contactsx.ui.components.CtErrorBanner
 import dev.xeroneon.contactsx.ui.components.CtLabelPill
-import dev.xeroneon.contactsx.ui.components.CtSectionCard
+import dev.xeroneon.contactsx.ui.theme.CtAmber
 import dev.xeroneon.contactsx.ui.theme.CtCard
 import dev.xeroneon.contactsx.ui.theme.CtCut
+import dev.xeroneon.contactsx.ui.theme.CtMint
 import dev.xeroneon.contactsx.ui.theme.CtMono
 import dev.xeroneon.contactsx.ui.theme.CtSans
 import dev.xeroneon.contactsx.ui.theme.LocalCt
@@ -130,39 +139,47 @@ fun ContactDetailScreen(controller: ContactsXController) {
         }
     }
 
+    val readOnly = contact.sharedBy != null
+    var events by remember(contact.id) { mutableStateOf<List<ContactEventDto>?>(null) }
+    var eventsError by remember(contact.id) { mutableStateOf(false) }
+    LaunchedEffect(contact.id, readOnly, token) {
+        if (!readOnly && token != null) {
+            when (val res = controller.apiClient().getContactEvents(controller.origin, token, contact.id)) {
+                is ApiResult.Ok -> events = res.value.events
+                is ApiResult.Err -> eventsError = true
+            }
+        }
+    }
+    val primaryEmail = contact.emails.firstOrNull { it.primary } ?: contact.emails.firstOrNull()
+    val primaryPhone = contact.phones.firstOrNull { it.primary } ?: contact.phones.firstOrNull()
+
     Column(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = { controller.closeDetail() }) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.text)
             }
-            Text("RECORD / CONTACT", color = colors.accent, fontSize = 9.sp, fontFamily = CtMono, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
-            Spacer(Modifier.weight(1f))
-            val readOnly = contact.sharedBy != null
-            if (!readOnly) {
-                IconButton(onClick = { controller.toggleStarContact(contact) }) {
-                    Icon(
-                        Icons.Default.Star,
-                        contentDescription = if (contact.starred) "Unstar" else "Star",
-                        tint = if (contact.starred) Color(0xFFFFB020) else colors.textMuted,
-                    )
-                }
-            }
-            IconButton(onClick = { shareContact() }) {
-                Icon(Icons.Default.Share, contentDescription = "Share contact", tint = colors.textMuted)
-            }
-            if (!readOnly) {
-                IconButton(onClick = { controller.startEdit(contact) }) {
-                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = colors.textMuted)
-                }
-                IconButton(onClick = { confirmDelete = true }) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.textMuted)
-                }
+            Column {
+                Text(
+                    "CONTACT / CARD",
+                    color = colors.accent,
+                    fontSize = 9.sp,
+                    fontFamily = CtMono,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.2.sp,
+                )
+                Text(
+                    "DIRECTORY RECORD",
+                    color = colors.textSubtle,
+                    fontSize = 8.sp,
+                    fontFamily = CtMono,
+                    letterSpacing = 1.sp,
+                )
             }
         }
 
@@ -171,176 +188,379 @@ fun ContactDetailScreen(controller: ContactsXController) {
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 14.dp)
-                .padding(bottom = 24.dp),
+                .padding(horizontal = 12.dp)
+                .padding(top = 4.dp, bottom = 22.dp),
         ) {
             CompositionLocalProvider(LocalCt provides CtCard) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CtCut)
-                    .background(CtCard.bg)
-                    .border(1.5.dp, CtCard.borderStrong, CtCut)
-                    .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-            actionError?.let { CtErrorBanner(it) }
-            contact.sharedBy?.let { owner ->
-                Text(
-                    "Shared by $owner — read only",
-                    color = CtCard.textMuted,
-                    fontSize = 11.sp,
-                    fontFamily = CtMono,
-                )
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CtAvatar(
-                    name = contact.displayName,
-                    photoKey = if (contact.hasPhoto) "photo|${contact.id}|${contact.photoUpdatedAt}" else null,
-                    loadPhoto = if (contact.hasPhoto && token != null) {
-                        {
-                            controller.apiClient().fetchPhoto(
-                                controller.origin,
-                                token,
-                                contact.id,
-                                contact.photoUpdatedAt,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    size = 92.dp,
-                )
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    contact.displayName.ifBlank { "Unnamed contact" },
-                    color = CtCard.text,
-                    fontSize = 28.sp,
-                    lineHeight = 32.sp,
-                    fontFamily = CtSans,
-                    fontWeight = FontWeight.Black,
-                    letterSpacing = (-0.5).sp,
-                    textAlign = TextAlign.Center,
-                )
-                val role = listOf(contact.jobTitle, contact.company).filter { it.isNotBlank() }.joinToString(", ")
-                if (role.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (contact.department.isNotBlank()) "$role · ${contact.department}" else role,
-                        color = colors.textMuted,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 6.dp, bottom = 6.dp),
+                ) {
+                    // Mint hard offset shadow behind the record card.
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .offset(x = 6.dp, y = 6.dp)
+                            .clip(CtCut)
+                            .background(CtMint),
                     )
-                }
-                if (contact.labels.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CtCut)
+                            .background(CtCard.bg)
+                            .drawBehind {
+                                val radius = 1.4.dp.toPx()
+                                val step = 46.dp.toPx()
+                                val x = 11.dp.toPx()
+                                var y = 36.dp.toPx()
+                                while (y < size.height - 24.dp.toPx()) {
+                                    drawCircle(
+                                        color = Color(0xFF0B1614).copy(alpha = 0.55f),
+                                        radius = radius,
+                                        center = Offset(x, y),
+                                    )
+                                    y += step
+                                }
+                            }
+                            .border(1.5.dp, CtCard.borderStrong, CtCut)
+                            .padding(start = 26.dp, end = 15.dp, top = 13.dp, bottom = 24.dp),
                     ) {
-                        contact.labels.forEach { label -> CtLabelPill(label.name, label.color) }
-                    }
-                }
-            }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "RECORD / ${contact.id.takeLast(4).uppercase()}",
+                                color = CtCard.accentStrong,
+                                fontSize = 9.sp,
+                                fontFamily = CtMono,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 1.1.sp,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            if (!readOnly) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    CardActionButton(
+                                        icon = Icons.Default.Star,
+                                        description = if (contact.starred) "Unstar" else "Star",
+                                        tint = if (contact.starred) CtCard.text else CtCard.textMuted,
+                                        background = if (contact.starred) CtAmber else CtCard.surface,
+                                        onClick = { controller.toggleStarContact(contact) },
+                                    )
+                                    CardActionButton(
+                                        icon = Icons.Default.Edit,
+                                        description = "Edit",
+                                        onClick = { controller.startEdit(contact) },
+                                    )
+                                    CardActionButton(
+                                        icon = Icons.Default.Delete,
+                                        description = "Delete",
+                                        tint = CtCard.danger,
+                                        onClick = { confirmDelete = true },
+                                    )
+                                }
+                            }
+                        }
 
-            if (contact.emails.isNotEmpty()) {
-                CtSectionCard("Email") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        contact.emails.forEach { email: EmailDto ->
-                            DetailRow(
-                                primary = email.value,
-                                secondary = email.label + if (email.primary) " · primary" else "",
-                                onClick = { mail(email.value) },
+                        Spacer(Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(15.dp),
+                        ) {
+                            CtAvatar(
+                                name = contact.displayName,
+                                photoKey = if (contact.hasPhoto) "photo|${contact.id}|${contact.photoUpdatedAt}" else null,
+                                loadPhoto = if (contact.hasPhoto && token != null) {
+                                    {
+                                        controller.apiClient().fetchPhoto(
+                                            controller.origin,
+                                            token,
+                                            contact.id,
+                                            contact.photoUpdatedAt,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                size = 86.dp,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    contact.displayName.ifBlank { "Unnamed contact" },
+                                    color = CtCard.text,
+                                    fontSize = 26.sp,
+                                    lineHeight = 29.sp,
+                                    fontFamily = CtSans,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = (-0.5).sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val role = listOf(contact.jobTitle, contact.company)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(", ")
+                                if (role.isNotBlank()) {
+                                    Text(
+                                        role,
+                                        color = CtCard.textMuted,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 17.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                }
+                                if (contact.labels.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier
+                                            .padding(top = 9.dp)
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        contact.labels.forEach { label -> CtLabelPill(label.name, label.color) }
+                                    }
+                                }
+                            }
+                        }
+
+                        contact.sharedBy?.let { owner ->
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(1.dp))
+                                    .background(CtCard.surface)
+                                    .border(1.dp, CtCard.border, RoundedCornerShape(1.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "SHARED BY $owner — READ ONLY",
+                                    color = CtCard.textMuted,
+                                    fontSize = 8.5.sp,
+                                    fontFamily = CtMono,
+                                    letterSpacing = 0.6.sp,
+                                )
+                            }
+                        }
+
+                        actionError?.let { err ->
+                            Spacer(Modifier.height(10.dp))
+                            CtErrorBanner(err)
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (primaryEmail != null) {
+                                QuickAction(
+                                    label = "Email",
+                                    symbol = "✉",
+                                    primary = true,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { mail(primaryEmail.value) },
+                                )
+                            }
+                            if (primaryPhone != null) {
+                                QuickAction(
+                                    label = "Call",
+                                    symbol = "☎",
+                                    primary = primaryEmail == null,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { dial(primaryPhone.value) },
+                                )
+                            }
+                            QuickAction(
+                                label = "Share",
+                                symbol = "↗",
+                                primary = primaryEmail == null && primaryPhone == null,
+                                modifier = Modifier.weight(1f),
+                                onClick = { shareContact() },
                             )
                         }
-                    }
-                }
-            }
-            if (contact.phones.isNotEmpty()) {
-                CtSectionCard("Phone") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        contact.phones.forEach { phone: PhoneDto ->
-                            DetailRow(
-                                primary = phone.value,
-                                secondary = phone.label + if (phone.primary) " · primary" else "",
-                                onClick = { dial(phone.value) },
-                            )
+
+                        if (contact.emails.isNotEmpty()) {
+                            RecordSection("Email") {
+                                contact.emails.forEach { email: EmailDto ->
+                                    ActionRow(
+                                        primary = email.value,
+                                        meta = email.label + if (email.primary) " · primary" else "",
+                                        action = "Mail",
+                                        onClick = { mail(email.value) },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (contact.phones.isNotEmpty()) {
+                            RecordSection("Phone") {
+                                contact.phones.forEach { phone: PhoneDto ->
+                                    ActionRow(
+                                        primary = phone.value,
+                                        meta = phone.label + if (phone.primary) " · primary" else "",
+                                        action = "Call",
+                                        onClick = { dial(phone.value) },
+                                    )
+                                }
+                            }
+                        }
+
+                        val workItems = buildList {
+                            if (contact.company.isNotBlank()) add("Company" to contact.company)
+                            if (contact.jobTitle.isNotBlank()) add("Title" to contact.jobTitle)
+                            if (contact.department.isNotBlank()) add("Department" to contact.department)
+                        }
+                        if (workItems.isNotEmpty()) {
+                            RecordSection("Work") { InfoGrid(workItems) }
+                        }
+
+                        if (contact.addresses.isNotEmpty()) {
+                            RecordSection("Address") {
+                                contact.addresses.forEach { a: AddressDto ->
+                                    val line = listOf(
+                                        a.street,
+                                        a.city,
+                                        listOf(a.region, a.postalCode).filter { it.isNotBlank() }.joinToString(" "),
+                                        a.country,
+                                    ).filter { it.isNotBlank() }.joinToString(", ")
+                                    ActionRow(
+                                        primary = line.ifBlank { "Address" },
+                                        meta = a.label + if (a.primary) " · primary" else "",
+                                    )
+                                }
+                            }
+                        }
+
+                        if (contact.urls.isNotEmpty()) {
+                            RecordSection("Websites") {
+                                contact.urls.forEach { url ->
+                                    ActionRow(
+                                        primary = url.value,
+                                        meta = url.label,
+                                        action = "Open",
+                                        onClick = { openUrl(url.value) },
+                                    )
+                                }
+                            }
+                        }
+
+                        if (contact.relations.isNotEmpty()) {
+                            RecordSection("Relations") {
+                                contact.relations.forEach { rel ->
+                                    ActionRow(primary = rel.name, meta = rel.label)
+                                }
+                            }
+                        }
+
+                        val detailItems = buildList {
+                            if (contact.birthday.isNotBlank()) add("Birthday" to contact.birthday)
+                            if (contact.anniversary.isNotBlank()) add("Anniversary" to contact.anniversary)
+                            if (contact.nickname.isNotBlank()) add("Nickname" to contact.nickname)
+                            contact.dates.forEach { d -> add(d.label to d.value) }
+                            if (contact.gender.isNotBlank()) add("Gender" to contact.gender)
+                            val phonetics = listOf(
+                                contact.phoneticGivenName,
+                                contact.phoneticMiddleName,
+                                contact.phoneticFamilyName,
+                            ).filter { it.isNotBlank() }.joinToString(" ")
+                            if (phonetics.isNotBlank()) add("Phonetic" to phonetics)
+                        }
+                        if (detailItems.isNotEmpty()) {
+                            RecordSection("Details") { InfoGrid(detailItems) }
+                        }
+
+                        if (contact.notes.isNotBlank()) {
+                            RecordSection("Notes") {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(1.dp))
+                                        .background(CtCard.surface)
+                                        .border(1.dp, CtCard.border, RoundedCornerShape(1.dp))
+                                        .padding(12.dp),
+                                ) {
+                                    Text(
+                                        contact.notes,
+                                        color = CtCard.text,
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 20.sp,
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!readOnly) {
+                            RecordSection("Activity") {
+                                when {
+                                    eventsError -> Text(
+                                        "Could not load activity.",
+                                        color = CtCard.textMuted,
+                                        fontSize = 12.sp,
+                                        fontFamily = CtMono,
+                                    )
+                                    events == null -> Text(
+                                        "Loading activity…",
+                                        color = CtCard.textMuted,
+                                        fontSize = 12.sp,
+                                        fontFamily = CtMono,
+                                    )
+                                    events.isNullOrEmpty() -> Text(
+                                        "No activity recorded yet.",
+                                        color = CtCard.textMuted,
+                                        fontSize = 12.sp,
+                                        fontFamily = CtMono,
+                                    )
+                                    else -> events!!.forEachIndexed { idx, ev ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 7.dp),
+                                            verticalAlignment = Alignment.Top,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .padding(top = 5.dp)
+                                                    .size(5.dp)
+                                                    .background(CtCard.accentStrong),
+                                            )
+                                            Spacer(Modifier.width(9.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    ev.note ?: ev.action,
+                                                    color = CtCard.text,
+                                                    fontSize = 12.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                                Text(
+                                                    "${ev.actorName ?: ev.actorEmail ?: "system"} · " +
+                                                        ev.createdAt.take(16).replace('T', ' '),
+                                                    color = CtCard.textMuted,
+                                                    fontSize = 8.5.sp,
+                                                    fontFamily = CtMono,
+                                                    letterSpacing = 0.4.sp,
+                                                    modifier = Modifier.padding(top = 2.dp),
+                                                )
+                                            }
+                                        }
+                                        if (idx < events!!.lastIndex) {
+                                            Box(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .height(1.dp)
+                                                    .background(CtCard.border.copy(alpha = 0.5f)),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
-            if (contact.company.isNotBlank() || contact.jobTitle.isNotBlank() || contact.department.isNotBlank()) {
-                CtSectionCard("Work") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (contact.company.isNotBlank()) DetailText(contact.company, "Company")
-                        if (contact.jobTitle.isNotBlank()) DetailText(contact.jobTitle, "Title")
-                        if (contact.department.isNotBlank()) DetailText(contact.department, "Department")
-                    }
-                }
-            }
-            if (contact.addresses.isNotEmpty()) {
-                CtSectionCard("Address") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        contact.addresses.forEach { a: AddressDto ->
-                            val line = listOf(
-                                a.street,
-                                a.city,
-                                listOf(a.region, a.postalCode).filter { it.isNotBlank() }.joinToString(" "),
-                                a.country,
-                            ).filter { it.isNotBlank() }.joinToString(", ")
-                            DetailRow(
-                                primary = line.ifBlank { "Address" },
-                                secondary = a.label + if (a.primary) " · primary" else "",
-                            )
-                        }
-                    }
-                }
-            }
-            if (contact.urls.isNotEmpty()) {
-                CtSectionCard("Websites") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        contact.urls.forEach { url ->
-                            DetailRow(
-                                primary = url.value,
-                                secondary = url.label,
-                                onClick = { openUrl(url.value) },
-                            )
-                        }
-                    }
-                }
-            }
-            if (contact.relations.isNotEmpty()) {
-                CtSectionCard("Relations") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        contact.relations.forEach { rel ->
-                            DetailText(rel.name, rel.label)
-                        }
-                    }
-                }
-            }
-            if (contact.birthday.isNotBlank() || contact.anniversary.isNotBlank() || contact.nickname.isNotBlank() || contact.dates.isNotEmpty() || contact.gender.isNotBlank() || contact.phoneticGivenName.isNotBlank() || contact.phoneticFamilyName.isNotBlank()) {
-                CtSectionCard("Details") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (contact.birthday.isNotBlank()) DetailText(contact.birthday, "Birthday")
-                        if (contact.anniversary.isNotBlank()) DetailText(contact.anniversary, "Anniversary")
-                        if (contact.nickname.isNotBlank()) DetailText(contact.nickname, "Nickname")
-                        contact.dates.forEach { d -> DetailText(d.value, d.label) }
-                        if (contact.gender.isNotBlank()) DetailText(contact.gender, "Gender")
-                        val phonetics = listOf(contact.phoneticGivenName, contact.phoneticMiddleName, contact.phoneticFamilyName)
-                            .filter { it.isNotBlank() }.joinToString(" ")
-                        if (phonetics.isNotBlank()) DetailText(phonetics, "Phonetic")
-                    }
-                }
-            }
-            if (contact.notes.isNotBlank()) {
-                CtSectionCard("Notes") {
-                    Text(contact.notes, color = CtCard.text, fontSize = 14.sp, lineHeight = 21.sp)
-                }
-            }
-            }
             }
         }
     }
@@ -377,29 +597,195 @@ fun ContactDetailScreen(controller: ContactsXController) {
 }
 
 @Composable
-private fun DetailRow(primary: String, secondary: String, onClick: (() -> Unit)? = null) {
-    val colors = LocalCt.current
+private fun CardActionButton(
+    icon: ImageVector,
+    description: String,
+    tint: Color = CtCard.textMuted,
+    background: Color = CtCard.surface,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(1.dp))
+            .background(background)
+            .border(1.dp, CtCard.borderStrong, RoundedCornerShape(1.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun QuickAction(
+    label: String,
+    symbol: String,
+    primary: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val background = if (primary) CtMint else CtCard.surface
+    val foreground = if (primary) CtCard.onAccent else CtCard.text
+    Box(
+        modifier = modifier
+            .height(46.dp)
+            .clip(RoundedCornerShape(1.dp))
+            .background(background)
+            .border(1.dp, CtCard.borderStrong, RoundedCornerShape(1.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(symbol, color = foreground, fontSize = 16.sp)
+            Text(
+                label.uppercase(),
+                color = foreground,
+                fontSize = 10.sp,
+                fontFamily = CtMono,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecordSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(CtCard.border),
+        )
+        Spacer(Modifier.height(11.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(5.dp)
+                    .background(CtCard.accentStrong),
+            )
+            Spacer(Modifier.width(7.dp))
+            Text(
+                title.uppercase(),
+                color = CtCard.textMuted,
+                fontSize = 9.sp,
+                fontFamily = CtMono,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.1.sp,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun ActionRow(
+    primary: String,
+    meta: String,
+    action: String? = null,
+    onClick: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(1.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(1.dp))
+                        .clickable(onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(primary, color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-            if (secondary.isNotBlank()) {
-                Text(secondary.uppercase(), color = colors.textMuted, fontSize = 8.5.sp, fontFamily = CtMono, letterSpacing = 0.6.sp)
+            Text(
+                primary,
+                color = CtCard.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 19.sp,
+            )
+            if (meta.isNotBlank()) {
+                Text(
+                    meta.uppercase(),
+                    color = CtCard.textMuted,
+                    fontSize = 8.5.sp,
+                    fontFamily = CtMono,
+                    letterSpacing = 0.5.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        if (action != null) {
+            Box(
+                modifier = Modifier
+                    .border(1.dp, CtCard.borderStrong, RoundedCornerShape(1.dp))
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    action.uppercase(),
+                    color = CtCard.accentStrong,
+                    fontSize = 8.5.sp,
+                    fontFamily = CtMono,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.5.sp,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DetailText(value: String, label: String) {
-    val colors = LocalCt.current
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(value, color = colors.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-        Text(label.uppercase(), color = colors.textMuted, fontSize = 8.5.sp, fontFamily = CtMono, letterSpacing = 0.6.sp)
+private fun InfoGrid(items: List<Pair<String, String>>) {
+    Column {
+        items.chunked(2).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                row.forEach { (label, value) ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 9.dp),
+                    ) {
+                        Text(
+                            label.uppercase(),
+                            color = CtCard.textMuted,
+                            fontSize = 8.5.sp,
+                            fontFamily = CtMono,
+                            letterSpacing = 0.6.sp,
+                        )
+                        Text(
+                            value,
+                            color = CtCard.text,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = 18.sp,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
