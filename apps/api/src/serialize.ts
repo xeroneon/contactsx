@@ -1,4 +1,5 @@
 import type {
+  ApiToken,
   AuthData,
   Contact,
   ContactSummary,
@@ -6,6 +7,7 @@ import type {
   MeData,
 } from '@contactsx/contract'
 import type {
+  ApiTokenRow,
   FullContact,
   LabelWithCount,
   Session,
@@ -47,6 +49,16 @@ export function authData(user: User, session: Session, token?: string): AuthData
 
 export function meData(user: User, session: Session): MeData {
   return { user: serializeUser(user), session: serializeSession(session) }
+}
+
+export function serializeApiToken(token: ApiTokenRow): ApiToken {
+  return {
+    id: token.id,
+    name: token.name,
+    scope: token.scope,
+    createdAt: iso(token.createdAt),
+    lastUsedAt: token.lastUsedAt == null ? null : iso(token.lastUsedAt),
+  }
 }
 
 export function serializeLabel(label: LabelWithCount): Label {

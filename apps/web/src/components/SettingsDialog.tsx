@@ -4,10 +4,14 @@ import {
   ApiError,
   apiCalendarFeed,
   apiChangePassword,
+  apiCreateToken,
   apiRevokeOtherSessions,
   apiRevokeSession,
+  apiRevokeToken,
   apiRotateCalendarFeed,
   apiSessions,
+  apiTokens,
+  type ApiTokenScope,
 } from '~/lib/api'
 import { IconClose } from './Icons'
 
@@ -33,6 +37,44 @@ export function SettingsDialog({ email, onClose }: { email: string; onClose: () 
   const [pwNotice, setPwNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  const tokens = useQuery({ queryKey: ['tokens'], queryFn: apiTokens })
+  const [tokenName, setTokenName] = useState('')
+  const [tokenScope, setTokenScope] = useState<ApiTokenScope>('read')
+  const [newToken, setNewToken] = useState<string | null>(null)
+  const [tokenError, setTokenError] = useState<string | null>(null)
+  const [tokenNotice, setTokenNotice] = useState<string | null>(null)
+  const [tokenCopied, setTokenCopied] = useState(false)
+  const createTokenMutation = useMutation({
+    mutationFn: ({ name, scope }: { name: string; scope: ApiTokenScope }) => apiCreateToken(name, scope),
+    onSuccess: (data) => {
+      setNewToken(data.token)
+      setTokenName('')
+      setTokenError(null)
+      setTokenNotice(null)
+      setTokenCopied(false)
+      return queryClient.invalidateQueries({ queryKey: ['tokens'] })
+    },
+    onError: (err) => setTokenError(err instanceof ApiError ? err.message : 'Could not create token.'),
+  })
+  const revokeTokenMutation = useMutation({
+    mutationFn: apiRevokeToken,
+    onSuccess: () => {
+      setTokenNotice('Token revoked.')
+      setTokenError(null)
+      return queryClient.invalidateQueries({ queryKey: ['tokens'] })
+    },
+    onError: (err) => setTokenError(err instanceof ApiError ? err.message : 'Could not revoke token.'),
+  })
+  async function copyNewToken() {
+    if (!newToken) return
+    try {
+      await navigator.clipboard.writeText(newToken)
+      setTokenCopied(true)
+      window.setTimeout(() => setTokenCopied(false), 2000)
+    } catch {
+      setTokenError('Could not copy — select the token and copy it manually.')
+    }
+  }
   const feed = useQuery({ queryKey: ['calendar-feed'], queryFn: apiCalendarFeed })
   const rotateFeedMutation = useMutation({
     mutationFn: apiRotateCalendarFeed,
@@ -213,6 +255,95 @@ export function SettingsDialog({ email, onClose }: { email: string; onClose: () 
                   )}
                 </div>
               ))}
+            </div>
+          </section>
+
+          <section className="ct-settings-section">
+            <div className="ct-editor-section-head">
+              <h3>API tokens</h3>
+            </div>
+            <p className="ct-muted">
+              Scoped tokens for server-to-server integrations (for example MailX contacts
+              autocomplete). Read tokens can list contacts; write tokens can also add contacts.
+              Tokens cannot manage the account, sessions or other tokens.
+            </p>
+            {(tokenError || tokenNotice) && (
+              <p className={`ct-notice ${tokenError ? 'ct-notice-danger' : 'ct-notice-success'}`} role="status">
+                {tokenError ?? tokenNotice}
+              </p>
+            )}
+            {newToken && (
+              <>
+                <div className="ct-feed-row">
+                  <input
+                    className="ct-input ct-mono"
+                    aria-label="New API token"
+                    readOnly
+                    value={newToken}
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                  <button type="button" className="ct-btn ct-btn-sm" onClick={() => void copyNewToken()}>
+                    {tokenCopied ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                <p className="ct-muted">Copy this token now — it will not be shown again.</p>
+              </>
+            )}
+            <form
+              className="ct-token-create"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const name = tokenName.trim()
+                if (!name) return
+                createTokenMutation.mutate({ name, scope: tokenScope })
+              }}
+            >
+              <input
+                className="ct-input"
+                aria-label="Token name"
+                placeholder="Token name (e.g. MailX)"
+                value={tokenName}
+                onChange={(e) => setTokenName(e.target.value)}
+              />
+              <select
+                className="ct-select"
+                aria-label="Token scope"
+                value={tokenScope}
+                onChange={(e) => setTokenScope(e.target.value as ApiTokenScope)}
+              >
+                <option value="read">Read</option>
+                <option value="write">Read + write</option>
+              </select>
+              <button
+                type="submit"
+                className="ct-btn ct-btn-primary ct-btn-sm"
+                disabled={!tokenName.trim() || createTokenMutation.isPending}
+              >
+                {createTokenMutation.isPending ? 'Creating…' : 'Create token'}
+              </button>
+            </form>
+            <div>
+              {(tokens.data?.tokens ?? []).map((t) => (
+                <div className="ct-token-row" key={t.id}>
+                  <div className="ct-token-text">
+                    <strong>
+                      {t.name} <span className="ct-tag">{t.scope}</span>
+                    </strong>
+                    <span className="ct-muted">
+                      Created {formatWhen(t.createdAt)} · last used {t.lastUsedAt ? formatWhen(t.lastUsedAt) : 'never'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="ct-btn ct-btn-sm ct-btn-danger"
+                    disabled={revokeTokenMutation.isPending}
+                    onClick={() => revokeTokenMutation.mutate(t.id)}
+                  >
+                    Revoke
+                  </button>
+                </div>
+              ))}
+              {tokens.data && tokens.data.tokens.length === 0 && <p className="ct-muted">No API tokens yet.</p>}
             </div>
           </section>
 

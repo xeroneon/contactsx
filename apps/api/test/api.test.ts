@@ -721,3 +721,201 @@ describe('sort and bulk actions', () => {
     await app.inject({ method: 'DELETE', url: `/api/v1/labels/${labelId}`, headers: { cookie } })
   })
 })
+
+describe('service tokens, quick contact and mapped CSV import', () => {
+  let readToken = ''
+  let readTokenId = ''
+  let quickId = ''
+
+  it('creates, lists, enforces scope and revokes API tokens', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tokens',
+      headers: { cookie },
+      payload: { name: 'MailX', scope: 'read' },
+    })
+    expect(created.statusCode).toBe(201)
+    readToken = created.json().data.token
+    readTokenId = created.json().data.apiToken.id
+    expect(readToken.startsWith('cxs_')).toBe(true)
+    expect(created.json().data.apiToken.scope).toBe('read')
+
+    const listed = await app.inject({ method: 'GET', url: '/api/v1/tokens', headers: { cookie } })
+    expect(listed.json().data.tokens.some((t: { id: string }) => t.id === readTokenId)).toBe(true)
+
+    const readOk = await app.inject({
+      method: 'GET',
+      url: '/api/v1/contacts',
+      headers: { authorization: `Bearer ${readToken}` },
+    })
+    expect(readOk.statusCode).toBe(200)
+
+    const readWrite = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { authorization: `Bearer ${readToken}` },
+      payload: { givenName: 'Nope' },
+    })
+    expect(readWrite.statusCode).toBe(403)
+    expect(readWrite.json().error.code).toBe('forbidden')
+
+    const tokenMe = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${readToken}` },
+    })
+    expect(tokenMe.statusCode).toBe(403)
+
+    const tokenManage = await app.inject({
+      method: 'GET',
+      url: '/api/v1/tokens',
+      headers: { authorization: `Bearer ${readToken}` },
+    })
+    expect(tokenManage.statusCode).toBe(403)
+
+    const writeCreated = await app.inject({
+      method: 'POST',
+      url: '/api/v1/tokens',
+      headers: { cookie },
+      payload: { name: 'Writer', scope: 'write' },
+    })
+    expect(writeCreated.statusCode).toBe(201)
+    const writeToken = writeCreated.json().data.token as string
+    const writeOk = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { authorization: `Bearer ${writeToken}` },
+      payload: { givenName: 'WriterToken', familyName: 'Test' },
+    })
+    expect(writeOk.statusCode).toBe(201)
+    // Clean up writer contact + token
+    const writerId = writeOk.json().data.contact.id as string
+    await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${writerId}`, headers: { cookie } })
+    await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${writerId}/purge`, headers: { cookie } })
+    await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/tokens/${writeCreated.json().data.apiToken.id}`,
+      headers: { cookie },
+    })
+  })
+
+  it('quick-creates a contact idempotently by email or phone', async () => {
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/quick',
+      headers: { cookie },
+      payload: { email: 'Quick.Person@Example.org', name: 'Quick Person' },
+    })
+    expect(first.statusCode).toBe(201)
+    quickId = first.json().data.contact.id
+    expect(first.json().data.created).toBe(true)
+    expect(first.json().data.contact.displayName).toBe('Quick Person')
+    expect(first.json().data.contact.emails[0].value).toBe('Quick.Person@Example.org')
+
+    const second = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/quick',
+      headers: { cookie },
+      payload: { email: 'quick.person@example.org' },
+    })
+    expect(second.statusCode).toBe(200)
+    expect(second.json().data.created).toBe(false)
+    expect(second.json().data.contact.id).toBe(quickId)
+
+    const phone = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/quick',
+      headers: { cookie },
+      payload: { phone: '+1 (555) 777-0101' },
+    })
+    expect(phone.statusCode).toBe(201)
+    const phoneId = phone.json().data.contact.id
+    const again = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/quick',
+      headers: { cookie },
+      payload: { phone: '+15557770101' },
+    })
+    expect(again.json().data.contact.id).toBe(phoneId)
+    await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${phoneId}`, headers: { cookie } })
+    await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${phoneId}/purge`, headers: { cookie } })
+  })
+
+  it('previews and imports a mapped CSV', async () => {
+    const dup = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { cookie },
+      payload: {
+        givenName: 'Dup',
+        emails: [{ label: 'other', value: 'dup@example.org', primary: true }],
+      },
+    })
+    expect(dup.statusCode).toBe(201)
+    const csv = [
+      'Full,Family,Mail,Cell,Notes,Group',
+      'Mapped,Person,mapped@example.org,555-019-7777,Hello there,Imported;Friends',
+      'Quick,Person,dup@example.org,,Already here,Imported',
+    ].join('\n')
+    const mapping = {
+      givenName: 'Full',
+      familyName: 'Family',
+      email: 'Mail',
+      phone: 'Cell',
+      notes: 'Notes',
+      labels: 'Group',
+    }
+    const missing = await app.inject({
+      method: 'POST',
+      url: '/api/v1/import/preview',
+      headers: { cookie },
+      payload: { format: 'csv_mapped', data: csv },
+    })
+    expect(missing.statusCode).toBe(400)
+
+    const preview = await app.inject({
+      method: 'POST',
+      url: '/api/v1/import/preview',
+      headers: { cookie },
+      payload: { format: 'csv_mapped', data: csv, mapping },
+    })
+    expect(preview.statusCode).toBe(200)
+    expect(preview.json().data).toMatchObject({ total: 2, newContacts: 1, merged: 1, skipped: 0 })
+    expect(preview.json().data.labelsToCreate).toEqual(['Imported'])
+    expect(preview.json().data.sample[0].displayName).toBe('Mapped Person')
+
+    const imported = await app.inject({
+      method: 'POST',
+      url: '/api/v1/import',
+      headers: { cookie },
+      payload: { format: 'csv_mapped', data: csv, mapping },
+    })
+    expect(imported.statusCode).toBe(200)
+    expect(imported.json().data).toMatchObject({ imported: 1, merged: 1, skipped: 0 })
+
+    const found = await app.inject({
+      method: 'GET',
+      url: '/api/v1/contacts?q=mapped@example.org',
+      headers: { cookie },
+    })
+    expect(found.json().data.total).toBe(1)
+    const contact = found.json().data.contacts[0]
+    expect(contact.displayName).toBe('Mapped Person')
+    expect(contact.primaryPhone).toBe('555-019-7777')
+    expect(contact.labels.some((l: { name: string }) => l.name === 'Imported')).toBe(true)
+
+    // read token is revoked at the end of the token test? revoke here to verify auth.
+    const revoked = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/tokens/${readTokenId}`,
+      headers: { cookie },
+    })
+    expect(revoked.statusCode).toBe(200)
+    const denied = await app.inject({
+      method: 'GET',
+      url: '/api/v1/contacts',
+      headers: { authorization: `Bearer ${readToken}` },
+    })
+    expect(denied.statusCode).toBe(401)
+  })
+})

@@ -296,6 +296,48 @@ class ApiClient(private val http: OkHttpClient = defaultHttpClient()) {
         return execute(origin, token, "/api/v1/labels/${enc(id)}", "PATCH", body, LabelData.serializer())
     }
 
+    suspend fun importContacts(
+        origin: String,
+        token: String,
+        format: String,
+        data: String,
+    ): ApiResult<ImportData> {
+        val body = ApiJson.encodeToString(ImportRequest.serializer(), ImportRequest(format, data))
+        return execute(origin, token, "/api/v1/import", "POST", body, ImportData.serializer())
+    }
+
+    suspend fun exportContacts(origin: String, token: String, format: String): ApiResult<ByteArray> =
+        withContext(Dispatchers.IO) {
+            try {
+                val req = Request.Builder()
+                    .url(base(origin) + "/api/v1/export?format=" + enc(format))
+                    .header("Authorization", "Bearer $token")
+                    .build()
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        val text = resp.body?.string() ?: ""
+                        val err = runCatching {
+                            ApiJson.decodeFromString(
+                                ApiEnvelope.serializer(ApiErrorDto.serializer()),
+                                text,
+                            ).error
+                        }.getOrNull()
+                        ApiResult.Err(
+                            err?.message ?: "Export failed (${resp.code})",
+                            err?.code ?: "",
+                            resp.code,
+                        )
+                    } else {
+                        ApiResult.Ok(resp.body?.bytes() ?: ByteArray(0))
+                    }
+                }
+            } catch (e: IOException) {
+                ApiResult.Err("Can't reach the server. Check your connection.", network = true)
+            } catch (e: Exception) {
+                ApiResult.Err(e.message ?: "Export failed.")
+            }
+        }
+
     suspend fun duplicates(origin: String, token: String): ApiResult<DuplicatesData> =
         execute(origin, token, "/api/v1/duplicates", "GET", null, DuplicatesData.serializer())
 

@@ -266,6 +266,87 @@ export function findUserByFeedToken(db: Db, token: string): User | null {
   return user.status === 'active' ? user : null
 }
 
+// ── Scoped API tokens (server-to-server integrations) ───────────────────────
+export type ApiTokenScope = 'read' | 'write'
+export type ApiTokenRow = {
+  id: string
+  userId: string
+  name: string
+  scope: ApiTokenScope
+  createdAt: number
+  lastUsedAt: number | null
+  revokedAt: number | null
+}
+
+function rowToApiToken(row: Record<string, unknown>): ApiTokenRow {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id),
+    name: String(row.name),
+    scope: row.scope === 'write' ? 'write' : 'read',
+    createdAt: Number(row.created_at),
+    lastUsedAt: row.last_used_at == null ? null : Number(row.last_used_at),
+    revokedAt: row.revoked_at == null ? null : Number(row.revoked_at),
+  }
+}
+
+export function createApiToken(
+  db: Db,
+  input: {
+    id: string
+    userId: string
+    name: string
+    scope: ApiTokenScope
+    tokenHash: string
+    now: number
+  },
+): ApiTokenRow {
+  db.prepare(
+    `INSERT INTO api_tokens (id, user_id, name, scope, token_hash, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(input.id, input.userId, input.name, input.scope, input.tokenHash, input.now)
+  return getApiTokenById(db, input.userId, input.id)!
+}
+
+export function getApiTokenById(db: Db, userId: string, id: string): ApiTokenRow | null {
+  const row = db.prepare('SELECT * FROM api_tokens WHERE id = ? AND user_id = ?').get(id, userId) as
+    | Record<string, unknown>
+    | undefined
+  return row ? rowToApiToken(row) : null
+}
+
+export function findApiTokenByTokenHash(
+  db: Db,
+  tokenHash: string,
+): { token: ApiTokenRow; user: User } | null {
+  const row = db.prepare('SELECT * FROM api_tokens WHERE token_hash = ?').get(tokenHash) as
+    | Record<string, unknown>
+    | undefined
+  if (!row) return null
+  const token = rowToApiToken(row)
+  const user = findUserById(db, token.userId)
+  if (!user) return null
+  return { token, user }
+}
+
+export function touchApiToken(db: Db, id: string, now: number): void {
+  db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?').run(now, id)
+}
+
+export function listApiTokensForUser(db: Db, userId: string): ApiTokenRow[] {
+  const rows = db
+    .prepare('SELECT * FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY created_at DESC')
+    .all(userId) as Array<Record<string, unknown>>
+  return rows.map(rowToApiToken)
+}
+
+export function revokeApiToken(db: Db, userId: string, id: string, now: number): boolean {
+  const result = db
+    .prepare('UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL')
+    .run(now, id, userId)
+  return result.changes > 0
+}
+
 // ── Labels ───────────────────────────────────────────────────────────────────
 function rowToLabel(row: Record<string, unknown>): LabelRow {
   return {

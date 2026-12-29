@@ -10,6 +10,7 @@ import dev.xeroneon.contactsx.data.ContactDto
 import dev.xeroneon.contactsx.data.ContactInput
 import dev.xeroneon.contactsx.data.ContactSummaryDto
 import dev.xeroneon.contactsx.data.DuplicateGroupDto
+import dev.xeroneon.contactsx.data.ImportData
 import dev.xeroneon.contactsx.data.LabelDto
 import dev.xeroneon.contactsx.data.MeData
 import dev.xeroneon.contactsx.data.PhotoCache
@@ -611,6 +612,15 @@ class ContactsXController(private val app: ContactsXApplication) {
         mergeError = null
     }
 
+    suspend fun importContacts(format: String, data: String): ApiResult<ImportData> {
+        val t = token ?: return ApiResult.Err("Not signed in.")
+        val res = api.importContacts(origin, t, format, data)
+        if (res is ApiResult.Ok) {
+            refresh()
+        }
+        return res
+    }
+
     fun loadDuplicates() {
         val t = token ?: return
         scope.launch {
@@ -745,6 +755,6 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     companion object {
         const val DEFAULT_ORIGIN = "https://contacts.xeroneon.dev"
-        const val APP_VERSION = "1.2.0"
+        const val APP_VERSION = "1.3.0"
     }
 }

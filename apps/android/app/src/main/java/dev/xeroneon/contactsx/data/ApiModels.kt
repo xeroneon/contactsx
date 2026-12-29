@@ -281,3 +281,15 @@ data class MergeRequest(val primaryId: String, val mergeIds: List<String>)
 
 @Serializable
 data class LabelUpdateRequest(val name: String? = null, val color: String? = null)
+
+@Serializable
+data class ImportRequest(val format: String, val data: String)
+
+@Serializable
+data class ImportData(
+    val imported: Int = 0,
+    val merged: Int = 0,
+    val skipped: Int = 0,
+    val labelsCreated: List<String> = emptyList(),
+    val errors: List<String> = emptyList(),
+)

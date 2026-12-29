@@ -328,10 +328,46 @@ export const mergeRequestSchema = z.object({
 })
 
 // ── Import / export ──────────────────────────────────────────────────────────
-export const importFormatSchema = z.enum(['google_csv', 'vcard'])
+export const importFormatSchema = z.enum(['google_csv', 'vcard', 'csv_mapped'])
+export const csvImportFieldSchema = z.enum([
+  'givenName',
+  'middleName',
+  'familyName',
+  'displayName',
+  'nickname',
+  'email',
+  'phone',
+  'company',
+  'jobTitle',
+  'department',
+  'notes',
+  'birthday',
+  'labels',
+  'address',
+  'website',
+])
+const mappingColumn = z.string().min(1).max(120).optional()
+export const importMappingSchema = z.object({
+  givenName: mappingColumn,
+  middleName: mappingColumn,
+  familyName: mappingColumn,
+  displayName: mappingColumn,
+  nickname: mappingColumn,
+  email: mappingColumn,
+  phone: mappingColumn,
+  company: mappingColumn,
+  jobTitle: mappingColumn,
+  department: mappingColumn,
+  notes: mappingColumn,
+  birthday: mappingColumn,
+  labels: mappingColumn,
+  address: mappingColumn,
+  website: mappingColumn,
+})
 export const importRequestSchema = z.object({
   format: importFormatSchema,
   data: z.string().min(1),
+  mapping: importMappingSchema.optional(),
 })
 export const importResponseSchema = okEnvelope(
   z.object({
@@ -342,6 +378,54 @@ export const importResponseSchema = okEnvelope(
     errors: z.array(z.string()),
   }),
 )
+export const importPreviewRequestSchema = z.object({
+  format: importFormatSchema,
+  data: z.string().min(1),
+  mapping: importMappingSchema.optional(),
+})
+export const importPreviewResponseSchema = okEnvelope(
+  z.object({
+    total: z.number().int().nonnegative(),
+    newContacts: z.number().int().nonnegative(),
+    merged: z.number().int().nonnegative(),
+    skipped: z.number().int().nonnegative(),
+    labelsToCreate: z.array(z.string()),
+    sample: z.array(
+      z.object({ displayName: z.string(), email: z.string(), phone: z.string() }),
+    ),
+  }),
+)
+export const quickContactRequestSchema = z
+  .object({
+    email: z.string().max(254).optional(),
+    phone: z.string().max(60).optional(),
+    name: z.string().max(160).optional(),
+  })
+  .refine((value) => Boolean(value.email?.trim() || value.phone?.trim()), {
+    message: 'email or phone is required',
+  })
+export const quickContactResponseSchema = okEnvelope(
+  z.object({ contact: contactSchema, created: z.boolean() }),
+)
+export const apiTokenScopeSchema = z.enum(['read', 'write'])
+export const apiTokenSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  scope: apiTokenScopeSchema,
+  createdAt: isoTimestampSchema,
+  lastUsedAt: isoTimestampSchema.nullable(),
+})
+export const apiTokenCreateRequestSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  scope: apiTokenScopeSchema.optional(),
+})
+export const apiTokenCreateResponseSchema = okEnvelope(
+  z.object({ token: z.string(), apiToken: apiTokenSchema }),
+)
+export const apiTokensResponseSchema = okEnvelope(
+  z.object({ tokens: z.array(apiTokenSchema) }),
+)
+export const apiTokenRevokeResponseSchema = okEnvelope(z.object({ revoked: z.literal(true) }))
 export const exportFormatSchema = z.enum(['google_csv', 'vcard'])
 
 export type PublicUser = z.infer<typeof publicUserSchema>
@@ -368,4 +452,12 @@ export type ContactSummary = z.infer<typeof contactSummarySchema>
 export type ContactsListData = z.infer<typeof contactsListDataSchema>
 export type DuplicateGroup = z.infer<typeof duplicateGroupSchema>
 export type ImportResult = z.infer<typeof importResponseSchema>['data']
+export type ImportFormat = z.infer<typeof importFormatSchema>
+export type CsvImportField = z.infer<typeof csvImportFieldSchema>
+export type ImportMapping = z.infer<typeof importMappingSchema>
+export type ImportPreview = z.infer<typeof importPreviewResponseSchema>['data']
+export type QuickContactInput = z.infer<typeof quickContactRequestSchema>
+export type ApiToken = z.infer<typeof apiTokenSchema>
+export type ApiTokenScope = z.infer<typeof apiTokenScopeSchema>
+export type ApiTokenCreateInput = z.infer<typeof apiTokenCreateRequestSchema>
 export type HealthData = z.infer<typeof healthDataSchema>

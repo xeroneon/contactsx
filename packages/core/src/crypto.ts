@@ -33,6 +33,11 @@ export function newFeedToken(): string {
   return `feed_${randomBytes(24).toString('base64url')}`
 }
 
+/** Scoped API token for server-to-server integrations (e.g. MailX). */
+export function newApiToken(): string {
+  return `cxs_${randomBytes(32).toString('base64url')}`
+}
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase()
 }

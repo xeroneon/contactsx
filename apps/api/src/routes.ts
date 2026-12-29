@@ -1,8 +1,10 @@
 import {
   ERROR_CODES,
+  apiTokenCreateRequestSchema,
   bulkContactsRequestSchema,
   contactInputSchema,
   contactSortSchema,
+  importPreviewRequestSchema,
   exportFormatSchema,
   importRequestSchema,
   labelInputSchema,
@@ -10,6 +12,7 @@ import {
   loginRequestSchema,
   mergeRequestSchema,
   passwordChangeRequestSchema,
+  quickContactRequestSchema,
   signupRequestSchema,
   starRequestSchema,
   type ContactInput,
@@ -22,12 +25,14 @@ import {
   hashToken,
   isValidEmail,
   mergeParsedContacts,
+  newApiToken,
   newFeedToken,
   newId,
   newSessionToken,
   normalizeEmail,
   normalizePhoneDigits,
   parseGoogleCsv,
+  parseMappedCsv,
   parseVcards,
   sortKeyOf,
   toGoogleCsv,
@@ -35,9 +40,11 @@ import {
   validateDisplayName,
   validatePassword,
   verifyPassword,
+  type CsvColumnMapping,
   type ParsedContact,
 } from '@contactsx/core'
 import {
+  createApiToken,
   createContact,
   createLabel,
   createSession,
@@ -56,11 +63,13 @@ import {
   getFeedToken,
   getContactPhoto,
   listContactsForUser,
+  listApiTokensForUser,
   listLabelsForUser,
   listSessionsForUser,
   listTrashForUser,
   purgeContact,
   restoreContact,
+  revokeApiToken,
   revokeOtherSessions,
   revokeSession,
   setContactLabelMembership,
@@ -79,6 +88,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   clearCookieFor,
+  denyApiToken,
   fail,
   requireAuth,
   resolveAuth,
@@ -94,6 +104,7 @@ import {
   authData,
   iso,
   meData,
+  serializeApiToken,
   serializeContact,
   serializeLabel,
   serializeSession,
@@ -359,6 +370,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   app.post('/api/v1/auth/logout', async (req, reply) => {
     const ctx = resolveAuth(req, deps)
+    if (ctx && denyApiToken(ctx, reply)) return reply
     if (ctx) revokeSession(db, ctx.user.id, ctx.session.id, now())
     const secure = cookieShouldBeSecure(req.headers, config.publicUrl)
     reply.header(
@@ -371,12 +383,14 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.get('/api/v1/auth/me', async (req, reply) => {
     const ctx = requireAuth(req, reply, deps)
     if (!ctx) return reply
+    if (denyApiToken(ctx, reply)) return reply
     return reply.send({ ok: true as const, data: meData(ctx.user, ctx.session) })
   })
 
   app.post('/api/v1/auth/password', async (req, reply) => {
     const ctx = requireAuth(req, reply, deps)
     if (!ctx) return reply
+    if (denyApiToken(ctx, reply)) return reply
     if (rateLimited(reply, passwordLimiter.check(ctx.user.id))) return reply
     const parsed = parseBody(passwordChangeRequestSchema, req.body)
     if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid password change request.', parsed.details)
@@ -398,6 +412,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.get('/api/v1/auth/sessions', async (req, reply) => {
     const ctx = requireAuth(req, reply, deps)
     if (!ctx) return reply
+    if (denyApiToken(ctx, reply)) return reply
     const nowMs = now()
     const sessions = listSessionsForUser(db, ctx.user.id)
       .filter((session) => session.expiresAt > nowMs)
@@ -408,6 +423,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.delete('/api/v1/auth/sessions/:id', async (req, reply) => {
     const ctx = requireAuth(req, reply, deps)
     if (!ctx) return reply
+    if (denyApiToken(ctx, reply)) return reply
     const { id } = req.params as { id: string }
     if (!revokeSession(db, ctx.user.id, id, now())) {
       return fail(reply, 404, ERROR_CODES.notFound, 'Session not found.')
@@ -419,8 +435,50 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.post('/api/v1/auth/sessions/revoke-others', async (req, reply) => {
     const ctx = requireAuth(req, reply, deps)
     if (!ctx) return reply
+    if (denyApiToken(ctx, reply)) return reply
     const revoked = revokeOtherSessions(db, ctx.user.id, ctx.session.id, now())
     return reply.send({ ok: true as const, data: { revoked } })
+  })
+
+  // ── Scoped API tokens (server-to-server integrations) ─────────────────────
+  app.get('/api/v1/tokens', async (req, reply) => {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return reply
+    if (denyApiToken(ctx, reply)) return reply
+    const tokens = listApiTokensForUser(db, ctx.user.id).map(serializeApiToken)
+    return reply.send({ ok: true as const, data: { tokens } })
+  })
+
+  app.post('/api/v1/tokens', async (req, reply) => {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return reply
+    if (denyApiToken(ctx, reply)) return reply
+    const parsed = parseBody(apiTokenCreateRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid token request.', parsed.details)
+    const token = newApiToken()
+    const created = createApiToken(db, {
+      id: newId('tok'),
+      userId: ctx.user.id,
+      name: parsed.data.name.trim(),
+      scope: parsed.data.scope ?? 'read',
+      tokenHash: hashToken(token),
+      now: now(),
+    })
+    return reply.code(201).send({
+      ok: true as const,
+      data: { token, apiToken: serializeApiToken(created) },
+    })
+  })
+
+  app.delete('/api/v1/tokens/:id', async (req, reply) => {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return reply
+    if (denyApiToken(ctx, reply)) return reply
+    const { id } = req.params as { id: string }
+    if (!revokeApiToken(db, ctx.user.id, id, now())) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Token not found.')
+    }
+    return reply.send({ ok: true as const, data: { revoked: true as const } })
   })
 
   function feedUrl(token: string): string {
@@ -430,6 +488,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.get('/api/v1/calendar-feed', async (req, reply) => {
     const ctx = requireAuth(req, reply, deps)
     if (!ctx) return reply
+    if (denyApiToken(ctx, reply)) return reply
     let token = getFeedToken(db, ctx.user.id)
     if (!token) {
       token = newFeedToken()
@@ -441,6 +500,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   app.post('/api/v1/calendar-feed/rotate', async (req, reply) => {
     const ctx = requireAuth(req, reply, deps)
     if (!ctx) return reply
+    if (denyApiToken(ctx, reply)) return reply
     const token = newFeedToken()
     setFeedToken(db, ctx.user.id, token)
     return reply.send({ ok: true as const, data: { url: feedUrl(token), token } })
@@ -450,6 +510,69 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   function auth(req: FastifyRequest, reply: FastifyReply): AuthContext | null {
     return requireAuth(req, reply, deps)
   }
+
+  app.post('/api/v1/contacts/quick', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const parsed = parseBody(quickContactRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid contact request.', parsed.details)
+    const email = parsed.data.email?.trim() ?? ''
+    const phone = parsed.data.phone?.trim() ?? ''
+    const name = parsed.data.name?.trim() ?? ''
+    if (email && !isValidEmail(normalizeEmail(email))) {
+      return fail(reply, 400, ERROR_CODES.validation, 'Invalid email address.')
+    }
+    const emailLower = normalizeEmail(email)
+    const phoneDigits = normalizePhoneDigits(phone)
+    const all = listContactsForUser(db, ctx.user.id)
+    const existing = all.find(
+      (c) =>
+        (emailLower && c.emails.some((e) => normalizeEmail(e.value) === emailLower)) ||
+        (phoneDigits.length >= 7 &&
+          c.phones.some((p) => normalizePhoneDigits(p.value) === phoneDigits)),
+    )
+    if (existing) {
+      return reply.send({
+        ok: true as const,
+        data: { contact: serializeContact(existing), created: false },
+      })
+    }
+    const displayName = (name || (emailLower ? emailLower.split('@')[0] : '') || phone)
+      .slice(0, 160)
+    const contact = createContact(
+      db,
+      ctx.user.id,
+      {
+        prefix: '',
+        givenName: '',
+        middleName: '',
+        familyName: '',
+        suffix: '',
+        displayName,
+        nickname: '',
+        company: '',
+        jobTitle: '',
+        department: '',
+        notes: '',
+        birthday: '',
+        anniversary: '',
+        starred: false,
+        emails: emailLower
+          ? [{ label: 'other', value: email.trim(), primary: true }]
+          : [],
+        phones: phone ? [{ label: 'mobile', value: phone, primary: true }] : [],
+        addresses: [],
+        urls: [],
+        relations: [],
+        labelIds: [],
+      },
+      now(),
+    )
+    return reply.code(201).send({
+      ok: true as const,
+      data: { contact: serializeContact(contact), created: true },
+    })
+  })
 
   app.get('/api/v1/contacts', async (req, reply) => {
     const ctx = auth(req, reply)
@@ -782,15 +905,96 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   })
 
   // ── Import / export ───────────────────────────────────────────────────────
+  function parseImportSource(
+    format: 'google_csv' | 'vcard' | 'csv_mapped',
+    data: string,
+    mapping?: Record<string, string>,
+  ): ParsedContact[] {
+    if (format === 'google_csv') return parseGoogleCsv(data)
+    if (format === 'vcard') return parseVcards(data)
+    return parseMappedCsv(data, (mapping ?? {}) as CsvColumnMapping)
+  }
+
+  function validateMapping(format: string, mapping?: Record<string, string>): string | null {
+    if (format !== 'csv_mapped') return null
+    if (!mapping || Object.keys(mapping).length === 0) {
+      return 'A column mapping is required for csv_mapped imports.'
+    }
+    return null
+  }
+
+  app.post('/api/v1/import/preview', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const parsed = parseBody(importPreviewRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid preview request.', parsed.details)
+    const mappingError = validateMapping(parsed.data.format, parsed.data.mapping)
+    if (mappingError) return fail(reply, 400, ERROR_CODES.validation, mappingError)
+    let incoming: ParsedContact[]
+    try {
+      incoming = parseImportSource(parsed.data.format, parsed.data.data, parsed.data.mapping)
+    } catch {
+      return fail(reply, 400, ERROR_CODES.validation, `Could not parse ${parsed.data.format} data.`)
+    }
+    const existing = listContactsForUser(db, ctx.user.id)
+    const byEmail = new Set<string>()
+    const byPhone = new Set<string>()
+    for (const c of existing) {
+      for (const e of c.emails) byEmail.add(e.value.trim().toLowerCase())
+      for (const p of c.phones) {
+        const d = normalizePhoneDigits(p.value)
+        if (d.length >= 7) byPhone.add(d)
+      }
+    }
+    const existingLabels = new Set(listLabelsForUser(db, ctx.user.id).map((l) => l.name.toLowerCase()))
+    const labelsToCreate: string[] = []
+    let newContacts = 0
+    let merged = 0
+    for (const item of incoming) {
+      const match =
+        item.emails.some((e) => byEmail.has(e.value.trim().toLowerCase())) ||
+        item.phones.some((p) => {
+          const d = normalizePhoneDigits(p.value)
+          return d.length >= 7 && byPhone.has(d)
+        })
+      if (match) merged++
+      else newContacts++
+      for (const label of item.labels) {
+        const name = label.trim()
+        if (!name) continue
+        const key = name.toLowerCase()
+        if (existingLabels.has(key)) continue
+        if (!labelsToCreate.some((l) => l.toLowerCase() === key)) labelsToCreate.push(name)
+      }
+    }
+    return reply.send({
+      ok: true as const,
+      data: {
+        total: incoming.length,
+        newContacts,
+        merged,
+        skipped: 0,
+        labelsToCreate,
+        sample: incoming.slice(0, 5).map((c) => ({
+          displayName: deriveDisplayName(c),
+          email: c.emails[0]?.value ?? '',
+          phone: c.phones[0]?.value ?? '',
+        })),
+      },
+    })
+  })
+
   app.post('/api/v1/import', async (req, reply) => {
     const ctx = auth(req, reply)
     if (!ctx) return reply
     const parsed = parseBody(importRequestSchema, req.body)
     if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid import request.', parsed.details)
-    const { format, data } = parsed.data
+    const { format, data, mapping } = parsed.data
+    const mappingError = validateMapping(format, mapping)
+    if (mappingError) return fail(reply, 400, ERROR_CODES.validation, mappingError)
     let incoming: ParsedContact[]
     try {
-      incoming = format === 'google_csv' ? parseGoogleCsv(data) : parseVcards(data)
+      incoming = parseImportSource(format, data, mapping)
     } catch {
       return fail(reply, 400, ERROR_CODES.validation, `Could not parse ${format} data.`)
     }

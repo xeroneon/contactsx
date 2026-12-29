@@ -1,6 +1,8 @@
 package dev.xeroneon.contactsx.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,10 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.xeroneon.contactsx.data.ApiResult
 import dev.xeroneon.contactsx.data.LabelDto
 import dev.xeroneon.contactsx.domain.ContactRules
 import dev.xeroneon.contactsx.ui.ContactsXController
@@ -73,6 +77,95 @@ fun SettingsScreen(controller: ContactsXController) {
     var pwBusy by remember { mutableStateOf(false) }
     var pwError by remember { mutableStateOf<String?>(null) }
     var pwNotice by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    var importBusy by remember { mutableStateOf(false) }
+    var exportBusy by remember { mutableStateOf(false) }
+    var ioNotice by remember { mutableStateOf<String?>(null) }
+    var ioError by remember { mutableStateOf<String?>(null) }
+
+    fun writeExport(uri: android.net.Uri, format: String) {
+        val t = controller.currentToken
+        if (t == null) {
+            ioError = "Not signed in."
+            return
+        }
+        ioNotice = null
+        ioError = null
+        scope.launch {
+            exportBusy = true
+            when (val res = controller.apiClient().exportContacts(controller.origin, t, format)) {
+                is ApiResult.Ok -> {
+                    val written = runCatching {
+                        val out = context.contentResolver.openOutputStream(uri)
+                            ?: throw IllegalStateException("Could not open the destination file.")
+                        out.use { it.write(res.value) }
+                    }
+                    if (written.isSuccess) {
+                        ioNotice = "Exported ${res.value.size / 1024} KB."
+                    } else {
+                        ioError = written.exceptionOrNull()?.message ?: "Could not write the export file."
+                    }
+                }
+                is ApiResult.Err -> {
+                    if (res.status == 401) controller.signOut() else ioError = res.message
+                }
+            }
+            exportBusy = false
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            ioNotice = null
+            ioError = null
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    val buf = input.readBytes()
+                    buf
+                }
+            }.getOrNull()
+            when {
+                bytes == null -> ioError = "Could not read that file."
+                bytes.size > 8 * 1024 * 1024 -> ioError = "Import file must be 8 MB or smaller."
+                bytes.isEmpty() -> ioError = "That file is empty."
+                else -> {
+                    val text = bytes.decodeToString()
+                    if (text.isBlank()) {
+                        ioError = "That file is empty."
+                    } else {
+                        val format = ContactRules.detectImportFormat(text)
+                        scope.launch {
+                            importBusy = true
+                            when (val res = controller.importContacts(format, text)) {
+                                is ApiResult.Ok -> {
+                                    ioNotice = buildString {
+                                        append("Imported ${res.value.imported} new contact")
+                                        if (res.value.imported != 1) append("s")
+                                        append(", merged ${res.value.merged}")
+                                        if (res.value.skipped > 0) append(", skipped ${res.value.skipped}")
+                                        append(".")
+                                        if (res.value.labelsCreated.isNotEmpty()) {
+                                            append(" Labels created: ${res.value.labelsCreated.joinToString(", ")}.")
+                                        }
+                                    }
+                                }
+                                is ApiResult.Err -> {
+                                    if (res.status == 401) controller.signOut() else ioError = res.message
+                                }
+                            }
+                            importBusy = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+    val exportVcardLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/vcard"),
+    ) { uri -> if (uri != null) writeExport(uri, "vcard") }
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri -> if (uri != null) writeExport(uri, "google_csv") }
 
     BackHandler { controller.closeSettings() }
     LaunchedEffect(Unit) {
@@ -182,6 +275,36 @@ fun SettingsScreen(controller: ContactsXController) {
                     }
                     Spacer(Modifier.width(8.dp))
                     Text("Open", color = colors.accentStrong, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            SettingsCard("Import & export") {
+                Text(
+                    "Import a vCard (.vcf) or Google Contacts CSV; existing contacts are merged by email or phone. Export the whole address book as vCard or Google CSV.",
+                    color = colors.textMuted,
+                    fontSize = 13.sp,
+                )
+                ioError?.let { Text(it, color = colors.danger, fontSize = 12.5.sp) }
+                ioNotice?.let { Text(it, color = colors.success, fontSize = 12.5.sp) }
+                CtOutlineButton(
+                    text = if (importBusy) "Importing…" else "Import contacts (.vcf / Google CSV)",
+                    enabled = !importBusy && !exportBusy,
+                    onClick = { importLauncher.launch(arrayOf("*/*")) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CtOutlineButton(
+                        text = if (exportBusy) "Exporting…" else "Export vCard",
+                        enabled = !importBusy && !exportBusy,
+                        onClick = { exportVcardLauncher.launch("contacts.vcf") },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CtOutlineButton(
+                        text = "Export CSV",
+                        enabled = !importBusy && !exportBusy,
+                        onClick = { exportCsvLauncher.launch("contacts-google.csv") },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 

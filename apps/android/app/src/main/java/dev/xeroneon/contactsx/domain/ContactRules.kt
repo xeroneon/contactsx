@@ -313,6 +313,10 @@ object ContactRules {
         return parsePlainShared(trimmed)
     }
 
+    /** Pick the import format from file contents (vCard vs Google Contacts CSV). */
+    fun detectImportFormat(text: String): String =
+        if (text.trimStart().startsWith("BEGIN:VCARD", ignoreCase = true)) "vcard" else "google_csv"
+
     /** Normalise a user-typed server origin: default https, strip path/trailing slash. */
     fun normalizeOrigin(raw: String): String? {
         val trimmed = raw.trim()

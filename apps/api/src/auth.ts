@@ -1,8 +1,11 @@
 import { ERROR_CODES, type ErrorCode } from '@contactsx/contract'
 import { hashToken } from '@contactsx/core'
 import {
+  findApiTokenByTokenHash,
   findSessionWithUserByTokenHash,
+  touchApiToken,
   touchSession,
+  type ApiTokenScope,
   type Db,
   type Session,
   type User,
@@ -17,6 +20,8 @@ export type AuthContext = {
   user: User
   session: Session
   transport: AuthTransport
+  /** Present when authenticated with a `cxs_` service token instead of a session. */
+  apiToken?: { id: string; name: string; scope: ApiTokenScope }
 }
 
 export type AuthDeps = { db: Db; config: ApiConfig; now: () => number }
@@ -102,6 +107,30 @@ export function resolveAuth(req: FastifyRequest, deps: AuthDeps): AuthContext | 
     token = cookies[SESSION_COOKIE] ?? null
   }
   if (!token) return null
+  if (transport === 'bearer' && token.startsWith('cxs_')) {
+    const found = findApiTokenByTokenHash(db, hashToken(token))
+    if (!found) return null
+    const { token: apiToken, user } = found
+    if (apiToken.revokedAt !== null) return null
+    if (user.status !== 'active') return null
+    touchApiToken(db, apiToken.id, nowMs)
+    const session: Session = {
+      id: apiToken.id,
+      userId: apiToken.userId,
+      kind: 'device',
+      deviceName: `API token: ${apiToken.name}`,
+      createdAt: apiToken.createdAt,
+      lastUsedAt: apiToken.lastUsedAt ?? apiToken.createdAt,
+      expiresAt: apiToken.createdAt + 10 * 365 * 24 * 60 * 60 * 1000,
+      revokedAt: null,
+    }
+    return {
+      user,
+      session,
+      transport,
+      apiToken: { id: apiToken.id, name: apiToken.name, scope: apiToken.scope },
+    }
+  }
   const found = findSessionWithUserByTokenHash(db, hashToken(token))
   if (!found) return null
   const { session, user } = found
@@ -109,6 +138,13 @@ export function resolveAuth(req: FastifyRequest, deps: AuthDeps): AuthContext | 
   if (user.status !== 'active') return null
   touchSession(db, session.id, nowMs)
   return { user, session, transport }
+}
+
+/** Account/session/token management endpoints are not available to service tokens. */
+export function denyApiToken(ctx: AuthContext, reply: FastifyReply): boolean {
+  if (!ctx.apiToken) return false
+  fail(reply, 403, ERROR_CODES.forbidden, 'API tokens cannot access account endpoints.')
+  return true
 }
 
 export function requireAuth(
@@ -119,6 +155,10 @@ export function requireAuth(
   const ctx = resolveAuth(req, deps)
   if (!ctx) {
     fail(reply, 401, ERROR_CODES.authRequired, 'Authentication required.')
+    return null
+  }
+  if (ctx.apiToken && ctx.apiToken.scope !== 'write' && MUTATING.has(req.method)) {
+    fail(reply, 403, ERROR_CODES.forbidden, 'This API token is read-only.')
     return null
   }
   return ctx

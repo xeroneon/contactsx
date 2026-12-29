@@ -301,6 +301,134 @@ export function parseGoogleCsv(text: string): ParsedContact[] {
   return out
 }
 
+export const CSV_IMPORT_FIELDS = [
+  'givenName',
+  'middleName',
+  'familyName',
+  'displayName',
+  'nickname',
+  'email',
+  'phone',
+  'company',
+  'jobTitle',
+  'department',
+  'notes',
+  'birthday',
+  'labels',
+  'address',
+  'website',
+] as const
+export type CsvImportField = (typeof CSV_IMPORT_FIELDS)[number]
+export type CsvColumnMapping = Partial<Record<CsvImportField, string>>
+
+/**
+ * Parse an arbitrary CSV using a header-name mapping (user-configurable import).
+ * Email/phone columns may hold multiple values separated by comma or semicolon.
+ */
+export function parseMappedCsv(text: string, mapping: CsvColumnMapping): ParsedContact[] {
+  const rows = parseCsv(text)
+  if (rows.length < 2) return []
+  const header = (rows[0] ?? []).map((h) => h.trim())
+  const colFor = (field: CsvImportField): number => {
+    const wanted = mapping[field]?.trim().toLowerCase()
+    if (!wanted) return -1
+    return header.findIndex((h) => h.toLowerCase() === wanted)
+  }
+  const cols: Record<CsvImportField, number> = {
+    givenName: colFor('givenName'),
+    middleName: colFor('middleName'),
+    familyName: colFor('familyName'),
+    displayName: colFor('displayName'),
+    nickname: colFor('nickname'),
+    email: colFor('email'),
+    phone: colFor('phone'),
+    company: colFor('company'),
+    jobTitle: colFor('jobTitle'),
+    department: colFor('department'),
+    notes: colFor('notes'),
+    birthday: colFor('birthday'),
+    labels: colFor('labels'),
+    address: colFor('address'),
+    website: colFor('website'),
+  }
+  const out: ParsedContact[] = []
+  for (const row of rows.slice(1)) {
+    const cell = (field: CsvImportField): string => {
+      const i = cols[field]
+      return i >= 0 ? (row[i] ?? '').trim() : ''
+    }
+    const parsed: ParsedContact = {
+      prefix: '',
+      givenName: cell('givenName'),
+      middleName: cell('middleName'),
+      familyName: cell('familyName'),
+      suffix: '',
+      displayName: cell('displayName'),
+      nickname: cell('nickname'),
+      company: cell('company'),
+      jobTitle: cell('jobTitle'),
+      department: cell('department'),
+      notes: cell('notes'),
+      birthday: cell('birthday'),
+      anniversary: '',
+      starred: false,
+      emails: [],
+      phones: [],
+      addresses: [],
+      urls: [],
+      relations: [],
+      labels: [],
+    }
+    for (const raw of cell('email').split(/[;,]/)) {
+      const value = raw.trim()
+      if (!value || !value.includes('@')) continue
+      if (parsed.emails.some((e) => e.value.toLowerCase() === value.toLowerCase())) continue
+      parsed.emails.push({ label: 'other', value, primary: parsed.emails.length === 0 })
+    }
+    for (const raw of cell('phone').split(/[;,]/)) {
+      const value = raw.trim()
+      if (!value) continue
+      if (parsed.phones.some((p) => p.value === value)) continue
+      parsed.phones.push({ label: 'mobile', value, primary: parsed.phones.length === 0 })
+    }
+    const address = cell('address')
+    if (address) {
+      parsed.addresses.push({
+        label: 'other',
+        street: address,
+        city: '',
+        region: '',
+        postalCode: '',
+        country: '',
+        primary: true,
+      })
+    }
+    const website = cell('website')
+    if (website) parsed.urls.push({ label: 'website', value: website })
+    for (const raw of cell('labels').split(/:::|[;,]/)) {
+      const name = normalizeLabelName(raw)
+      if (!name) continue
+      if (name.toLowerCase() === 'starred') {
+        parsed.starred = true
+        continue
+      }
+      if (isSystemLabel(name)) continue
+      if (!parsed.labels.some((l) => l.toLowerCase() === name.toLowerCase())) parsed.labels.push(name)
+    }
+    if (
+      parsed.givenName ||
+      parsed.familyName ||
+      parsed.company ||
+      parsed.displayName ||
+      parsed.emails.length > 0 ||
+      parsed.phones.length > 0
+    ) {
+      out.push(parsed)
+    }
+  }
+  return out
+}
+
 export type ExportableContact = ParsedContact & { id: string }
 
 export function toGoogleCsv(contacts: ExportableContact[]): string {

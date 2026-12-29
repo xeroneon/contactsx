@@ -8,7 +8,7 @@ import {
   normalizePhoneDigits,
   sortKeyOf,
 } from '../src/contact.ts'
-import { parseGoogleCsv, toGoogleCsv } from '../src/csv.ts'
+import { parseGoogleCsv, parseMappedCsv, toGoogleCsv } from '../src/csv.ts'
 import { parseVcards, toVcard } from '../src/vcard.ts'
 import { escapeValue } from '../src/vcard.ts'
 
@@ -128,5 +128,40 @@ describe('merge', () => {
     expect(merged.emails.map((e) => e.value)).toEqual(['a@x.co', 'b@x.co'])
     expect(merged.phones).toHaveLength(1)
     expect(merged.labels).toEqual(['ICE'])
+  })
+})
+
+describe('parseMappedCsv', () => {
+  it('maps arbitrary headers to contact fields', () => {
+    const csv = [
+      'Full,Family,Mail,Cell,Notes,Group',
+      'Ada,Lovelace,ada@example.org,+1 555 0100,Analyst,"Friends;Imported"',
+      'Grace,Hopper,grace@example.org,+1 555 0101,Admiral,Imported',
+    ].join('\n')
+    const contacts = parseMappedCsv(csv, {
+      givenName: 'Full',
+      familyName: 'Family',
+      email: 'Mail',
+      phone: 'Cell',
+      notes: 'Notes',
+      labels: 'Group',
+    })
+    expect(contacts).toHaveLength(2)
+    expect(contacts[0]).toMatchObject({
+      givenName: 'Ada',
+      familyName: 'Lovelace',
+      notes: 'Analyst',
+      labels: ['Imported'],
+    })
+    expect(contacts[0]!.emails[0]).toMatchObject({ value: 'ada@example.org', primary: true })
+    expect(contacts[0]!.phones[0]).toMatchObject({ value: '+1 555 0100', primary: true })
+    expect(contacts[1]!.emails[0]!.value).toBe('grace@example.org')
+  })
+
+  it('supports multiple emails and ignores unknown columns', () => {
+    const csv = 'Name,E-mail\nBob,"bob@x.org; bob2@x.org"\n'
+    const contacts = parseMappedCsv(csv, { displayName: 'Name', email: 'E-mail' })
+    expect(contacts[0]!.displayName).toBe('Bob')
+    expect(contacts[0]!.emails.map((e) => e.value)).toEqual(['bob@x.org', 'bob2@x.org'])
   })
 })

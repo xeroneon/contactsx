@@ -152,4 +152,10 @@ class ContactRulesTest {
     fun sharedBlankTextReturnsNull() {
         assertNull(ContactRules.parseSharedContact("   ", "text/plain"))
     }
+
+    @Test
+    fun importFormatDetectedFromFileContents() {
+        assertEquals("vcard", ContactRules.detectImportFormat("\nBEGIN:VCARD\nVERSION:3.0\nEND:VCARD"))
+        assertEquals("google_csv", ContactRules.detectImportFormat("First Name,Last Name,Notes\nAda,Lovelace,hi"))
+    }
 }

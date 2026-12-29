@@ -1,8 +1,13 @@
 import type {
+  ApiToken,
+  ApiTokenScope,
   Contact,
   ContactInput,
   ContactsListData,
   DuplicateGroup,
+  ImportFormat,
+  ImportMapping,
+  ImportPreview,
   ImportResult,
   Label,
   MeData,
@@ -155,8 +160,24 @@ export const apiMerge = (primaryId: string, mergeIds: string[]) =>
     method: 'POST',
     body: JSON.stringify({ primaryId, mergeIds }),
   })
-export const apiImport = (format: 'google_csv' | 'vcard', data: string) =>
-  apiRequest<ImportResult>('/api/v1/import', { method: 'POST', body: JSON.stringify({ format, data }) })
+export const apiImport = (format: ImportFormat, data: string, mapping?: ImportMapping) =>
+  apiRequest<ImportResult>('/api/v1/import', {
+    method: 'POST',
+    body: JSON.stringify({ format, data, ...(mapping ? { mapping } : {}) }),
+  })
+export const apiImportPreview = (format: ImportFormat, data: string, mapping?: ImportMapping) =>
+  apiRequest<ImportPreview>('/api/v1/import/preview', {
+    method: 'POST',
+    body: JSON.stringify({ format, data, ...(mapping ? { mapping } : {}) }),
+  })
+export const apiTokens = () => apiRequest<{ tokens: ApiToken[] }>('/api/v1/tokens')
+export const apiCreateToken = (name: string, scope: ApiTokenScope) =>
+  apiRequest<{ token: string; apiToken: ApiToken }>('/api/v1/tokens', {
+    method: 'POST',
+    body: JSON.stringify({ name, scope }),
+  })
+export const apiRevokeToken = (id: string) =>
+  apiRequest<{ revoked: boolean }>(`/api/v1/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' })
 
 export async function apiExport(format: 'google_csv' | 'vcard'): Promise<Blob> {
   const response = await fetch(`/api/v1/export?format=${format}`, { credentials: 'include' })
@@ -169,10 +190,16 @@ export function photoUrl(id: string, updatedAt: string | null): string {
 }
 
 export type {
+  ApiToken,
+  ApiTokenScope,
   Contact,
   ContactInput,
   ContactSummary,
+  CsvImportField,
   DuplicateGroup,
+  ImportFormat,
+  ImportMapping,
+  ImportPreview,
   ImportResult,
   Label,
   SessionInfo,
