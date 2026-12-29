@@ -2,6 +2,7 @@ import { ERROR_CODES } from '@contactsx/contract'
 import type { Db } from '@contactsx/db'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { fail } from './auth.ts'
+import { registerCardDav } from './carddav.ts'
 import { isOriginAllowed, type ApiConfig } from './config.ts'
 import { registerRoutes } from './routes.ts'
 
@@ -27,6 +28,7 @@ export function buildApp(opts: AppOptions): FastifyInstance {
           },
     trustProxy: true,
     bodyLimit: 8 * 1024 * 1024,
+    routerOptions: { ignoreTrailingSlash: true },
   })
 
   // Photo uploads arrive as raw bytes, not JSON.
@@ -36,6 +38,11 @@ export function buildApp(opts: AppOptions): FastifyInstance {
       { parseAs: 'buffer', bodyLimit: 3 * 1024 * 1024 },
       (_req, body, done) => done(null, body),
     )
+  }
+
+  // CardDAV bodies (XML PROPFIND/REPORT requests and text/vcard PUTs) are text.
+  for (const mime of ['text/xml', 'application/xml', 'text/plain', 'text/vcard', 'application/vcard']) {
+    app.addContentTypeParser(mime, { parseAs: 'string' }, (_req, body, done) => done(null, body))
   }
 
   // CSRF guard for cookie-authenticated browser mutations.
@@ -49,5 +56,6 @@ export function buildApp(opts: AppOptions): FastifyInstance {
   })
 
   registerRoutes(app, { config, db, now })
+  registerCardDav(app, { config, db, now })
   return app
 }
