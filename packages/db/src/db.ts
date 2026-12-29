@@ -15,6 +15,9 @@ export function openDatabase(path: string): Db {
 /** Apply the idempotent boot DDL. Safe on every startup and against existing rows. */
 export function bootstrap(db: Db): void {
   for (const sql of SCHEMA_SQL) db.exec(sql)
+  // Additive column migrations (new DBs already get these from SCHEMA_SQL).
+  ensureColumn(db, 'contacts', 'deleted_at', 'INTEGER')
+  db.exec('CREATE INDEX IF NOT EXISTS idx_contacts_user_deleted ON contacts(user_id, deleted_at)')
 }
 
 export function ensureColumn(db: Db, table: string, column: string, definition: string): void {

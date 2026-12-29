@@ -320,3 +320,229 @@ describe('import / export / duplicates / merge', () => {
     expect(again.json().data.total).toBe(0)
   })
 })
+
+describe('trash / restore / purge', () => {
+  it('soft-deletes into trash, restores, and purges', async () => {
+    // Clear trash left by earlier tests (delete + merge now move rows to trash).
+    await app.inject({ method: 'DELETE', url: '/api/v1/contacts/trash', headers: { cookie } })
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { cookie },
+      payload: {
+        givenName: 'Trash',
+        familyName: 'Me',
+        emails: [{ label: 'work', value: 'trash@example.org' }],
+      },
+    })
+    const id = created.json().data.contact.id as string
+    // Give it a photo so we can prove the blob survives a round trip through trash.
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9])
+    await app.inject({
+      method: 'PUT',
+      url: `/api/v1/contacts/${id}/photo`,
+      headers: { cookie, 'content-type': 'image/png' },
+      payload: png,
+    })
+    const del = await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${id}`, headers: { cookie } })
+    expect(del.statusCode).toBe(200)
+
+    // Hidden from list/search/detail, counted in trashCount.
+    const list = await app.inject({ method: 'GET', url: '/api/v1/contacts', headers: { cookie } })
+    expect(list.json().data.trashCount).toBe(1)
+    expect(list.json().data.contacts.some((c: { id: string }) => c.id === id)).toBe(false)
+    const search = await app.inject({ method: 'GET', url: '/api/v1/contacts?q=Trash', headers: { cookie } })
+    expect(search.json().data.total).toBe(0)
+    const detail = await app.inject({ method: 'GET', url: `/api/v1/contacts/${id}`, headers: { cookie } })
+    expect(detail.statusCode).toBe(404)
+
+    const trash = await app.inject({ method: 'GET', url: '/api/v1/contacts/trash', headers: { cookie } })
+    expect(trash.statusCode).toBe(200)
+    const trashed = trash.json().data.contacts.find((c: { id: string }) => c.id === id)
+    expect(trashed).toBeTruthy()
+    expect(typeof trashed.deletedAt).toBe('string')
+
+    // Restore brings it back with the photo.
+    const restore = await app.inject({
+      method: 'POST',
+      url: `/api/v1/contacts/${id}/restore`,
+      headers: { cookie },
+    })
+    expect(restore.statusCode).toBe(200)
+    expect(restore.json().data.contact.hasPhoto).toBe(true)
+    const photo = await app.inject({ method: 'GET', url: `/api/v1/contacts/${id}/photo`, headers: { cookie } })
+    expect(photo.statusCode).toBe(200)
+    const searchAgain = await app.inject({ method: 'GET', url: '/api/v1/contacts?q=Trash', headers: { cookie } })
+    expect(searchAgain.json().data.total).toBe(1)
+
+    // Delete again, then purge permanently.
+    await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${id}`, headers: { cookie } })
+    const restoreActive = await app.inject({ method: 'POST', url: `/api/v1/contacts/${id}/restore`, headers: { cookie } })
+    expect(restoreActive.statusCode).toBe(200)
+    await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${id}`, headers: { cookie } })
+    const purge = await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${id}/purge`, headers: { cookie } })
+    expect(purge.statusCode).toBe(200)
+    const gonePhoto = await app.inject({ method: 'GET', url: `/api/v1/contacts/${id}/photo`, headers: { cookie } })
+    expect(gonePhoto.statusCode).toBe(404)
+    const purgeAgain = await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${id}/purge`, headers: { cookie } })
+    expect(purgeAgain.statusCode).toBe(404)
+  })
+
+  it('empties trash', async () => {
+    for (const name of ['Empty One', 'Empty Two']) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/contacts',
+        headers: { cookie },
+        payload: { displayName: name },
+      })
+      await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${res.json().data.contact.id}`, headers: { cookie } })
+    }
+    const before = await app.inject({ method: 'GET', url: '/api/v1/contacts/trash', headers: { cookie } })
+    expect(before.json().data.total).toBe(2)
+    const empty = await app.inject({ method: 'DELETE', url: '/api/v1/contacts/trash', headers: { cookie } })
+    expect(empty.statusCode).toBe(200)
+    expect(empty.json().data.purged).toBe(2)
+    const after = await app.inject({ method: 'GET', url: '/api/v1/contacts/trash', headers: { cookie } })
+    expect(after.json().data.total).toBe(0)
+  })
+
+  it('sends merge targets to trash', async () => {
+    const a = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { cookie },
+      payload: { displayName: 'Merge Keep', emails: [{ label: 'home', value: 'keep@example.org' }] },
+    })
+    const b = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { cookie },
+      payload: { displayName: 'Merge Keep', phones: [{ label: 'mobile', value: '555-0199' }] },
+    })
+    const merge = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/merge',
+      headers: { cookie },
+      payload: { primaryId: a.json().data.contact.id, mergeIds: [b.json().data.contact.id] },
+    })
+    expect(merge.statusCode).toBe(200)
+    const trash = await app.inject({ method: 'GET', url: '/api/v1/contacts/trash', headers: { cookie } })
+    expect(trash.json().data.contacts.some((c: { id: string }) => c.id === b.json().data.contact.id)).toBe(true)
+  })
+})
+
+describe('sessions + password', () => {
+  it('lists sessions and revokes another device', async () => {
+    const device = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'owner@example.dev', password: 'correct horse battery', client: 'device', deviceName: 'QA Phone' },
+    })
+    expect(device.statusCode).toBe(200)
+    const sessions = await app.inject({ method: 'GET', url: '/api/v1/auth/sessions', headers: { cookie } })
+    expect(sessions.statusCode).toBe(200)
+    const list = sessions.json().data.sessions as Array<{ id: string; deviceName: string | null; current: boolean }>
+    expect(list.filter((s) => s.current)).toHaveLength(1)
+    const qaPhone = list.find((s) => s.deviceName === 'QA Phone')
+    expect(qaPhone).toBeTruthy()
+    const revoked = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/auth/sessions/${qaPhone!.id}`,
+      headers: { cookie },
+    })
+    expect(revoked.statusCode).toBe(200)
+    const usedToken = device.json().data.token as string
+    const me = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { authorization: `Bearer ${usedToken}` } })
+    expect(me.statusCode).toBe(401)
+    const missing = await app.inject({ method: 'DELETE', url: '/api/v1/auth/sessions/ses_nope', headers: { cookie } })
+    expect(missing.statusCode).toBe(404)
+  })
+
+  it('changes the password and revokes other sessions', async () => {
+    const other = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'owner@example.dev', password: 'correct horse battery', client: 'device', deviceName: 'Other Device' },
+    })
+    expect(other.statusCode).toBe(200)
+    const otherToken = other.json().data.token as string
+    const wrong = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/password',
+      headers: { cookie },
+      payload: { currentPassword: 'not the password', newPassword: 'brand new password 9' },
+    })
+    expect(wrong.statusCode).toBe(400)
+    const short = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/password',
+      headers: { cookie },
+      payload: { currentPassword: 'correct horse battery', newPassword: 'short' },
+    })
+    expect(short.statusCode).toBe(400)
+    const ok = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/password',
+      headers: { cookie },
+      payload: { currentPassword: 'correct horse battery', newPassword: 'new correct horse battery' },
+    })
+    expect(ok.statusCode).toBe(200)
+    expect(ok.json().data.changed).toBe(true)
+    // Other device session is revoked; current session stays valid.
+    const otherMe = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { authorization: `Bearer ${otherToken}` } })
+    expect(otherMe.statusCode).toBe(401)
+    const me = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie } })
+    expect(me.statusCode).toBe(200)
+    // Old password fails, new password works.
+    const oldLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'owner@example.dev', password: 'correct horse battery' },
+    })
+    expect(oldLogin.statusCode).toBe(401)
+    const newLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'owner@example.dev', password: 'new correct horse battery' },
+    })
+    expect(newLogin.statusCode).toBe(200)
+  })
+
+  it('rate limits repeated bad logins and signups per instance limits', async () => {
+    const config = loadConfig({
+      CONTACTSX_DATA_DIR: dir,
+      CONTACTSX_PUBLIC_URL: 'https://contacts.example.dev',
+      CONTACTSX_ALLOW_SIGNUP: 'true',
+      CONTACTSX_RATELIMIT_LOGIN_MAX: '2',
+      CONTACTSX_RATELIMIT_SIGNUP_MAX: '1',
+    })
+    const limitedApp = buildApp({ config, db, logger: false })
+    await limitedApp.ready()
+    const attempt = (password: string) =>
+      limitedApp.inject({
+        method: 'POST',
+        url: '/api/v1/auth/login',
+        payload: { email: 'owner@example.dev', password },
+      })
+    expect((await attempt('wrong one')).statusCode).toBe(401)
+    expect((await attempt('wrong two')).statusCode).toBe(401)
+    const third = await attempt('new correct horse battery')
+    expect(third.statusCode).toBe(429)
+    expect(third.json().error.code).toBe('rate_limited')
+    expect(Number(third.headers['retry-after'])).toBeGreaterThan(0)
+    const signup1 = await limitedApp.inject({
+      method: 'POST',
+      url: '/api/v1/auth/signup',
+      payload: { email: 'limit1@example.org', password: 'long enough password' },
+    })
+    expect([201, 403]).toContain(signup1.statusCode)
+    const signup2 = await limitedApp.inject({
+      method: 'POST',
+      url: '/api/v1/auth/signup',
+      payload: { email: 'limit2@example.org', password: 'long enough password' },
+    })
+    expect(signup2.statusCode).toBe(429)
+    await limitedApp.close()
+  })
+})

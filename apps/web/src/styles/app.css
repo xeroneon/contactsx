@@ -1266,3 +1266,113 @@ a:hover {
     flex: 1 0 90px;
   }
 }
+
+/* ── Trash, settings, toast ─────────────────────────────────────────────── */
+.ct-trash-row {
+  cursor: default;
+  gap: 10px;
+}
+.ct-trash-row:hover {
+  background: var(--ct-surface);
+}
+.ct-trash-row .ct-row-text {
+  min-width: 0;
+}
+.ct-tag-accent {
+  color: var(--ct-accent-strong);
+  background: var(--ct-accent-soft);
+  border-color: color-mix(in srgb, var(--ct-accent) 32%, transparent);
+  margin-left: 8px;
+}
+.ct-settings-modal {
+  width: min(640px, 100%);
+}
+.ct-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--ct-border);
+}
+.ct-settings-section:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.ct-settings-section h3 {
+  margin: 0;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ct-text-subtle);
+  font-weight: 650;
+}
+.ct-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ct-session-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ct-session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  border-radius: var(--ct-radius-md);
+  border: 1px solid var(--ct-border);
+  background: var(--ct-surface-raised);
+}
+.ct-session-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ct-session-text strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ct-session-text .ct-muted {
+  font-size: 12px;
+}
+.ct-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-radius: var(--ct-radius-full);
+  background: var(--ct-surface-raised);
+  border: 1px solid var(--ct-border-strong);
+  box-shadow: var(--ct-shadow-lg);
+  font-size: 13px;
+  animation: ct-rise 180ms var(--ct-ease);
+  max-width: calc(100vw - 28px);
+}
+.ct-toast span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ct-toast-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .ct-trash-row .ct-btn {
+    padding: 0 9px;
+    font-size: 12px;
+  }
+}

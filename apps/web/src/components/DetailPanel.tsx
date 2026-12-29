@@ -12,7 +12,7 @@ export function DetailPanel({
 }: {
   contactId: string
   onEdit: (contact: Contact) => void
-  onDeleted: () => void
+  onDeleted: (contact: Contact) => void
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
@@ -32,7 +32,7 @@ export function DetailPanel({
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['contacts'] })
       await queryClient.invalidateQueries({ queryKey: ['duplicates'] })
-      onDeleted()
+      if (query.data) onDeleted(query.data.contact)
     },
   })
 

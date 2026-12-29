@@ -1,14 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import type { Contact, ContactSummary, Label } from '~/lib/api'
+import type { Contact, ContactSummary, Label, TrashedContactSummary } from '~/lib/api'
 import {
   ApiError,
   apiContacts,
   apiCreateLabel,
   apiDeleteLabel,
+  apiEmptyTrash,
   apiExport,
   apiLogout,
+  apiPurgeContact,
+  apiRestoreContact,
   apiStarContact,
+  apiTrash,
   apiUpdateLabel,
   photoUrl,
 } from '~/lib/api'
@@ -17,9 +21,14 @@ import { ContactEditor } from './ContactEditor'
 import { DetailPanel } from './DetailPanel'
 import { DuplicatesDialog } from './DuplicatesDialog'
 import { ImportDialog } from './ImportDialog'
-import { IconClose, IconDownload, IconEdit, IconMenu, IconMerge, IconMoon, IconPlus, IconSearch, IconStar, IconSun, IconTag, IconUpload, IconUsers } from './Icons'
+import { SettingsDialog } from './SettingsDialog'
+import { IconClose, IconDownload, IconEdit, IconMenu, IconMerge, IconMoon, IconPlus, IconSearch, IconSettings, IconStar, IconSun, IconTag, IconTrash, IconUndo, IconUpload, IconUsers } from './Icons'
 
-type Filter = { kind: 'all' } | { kind: 'starred' } | { kind: 'label'; labelId: string }
+type Filter =
+  | { kind: 'all' }
+  | { kind: 'starred' }
+  | { kind: 'label'; labelId: string }
+  | { kind: 'trash' }
 
 export function AppShell({ user }: { user: { email: string; displayName: string } }) {
   const queryClient = useQueryClient()
@@ -35,6 +44,8 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
   const [editingLabel, setEditingLabel] = useState<{ id: string; name: string } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [theme, setTheme] = useState<'dark' | 'light'>('dark')
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [lastDeleted, setLastDeleted] = useState<{ id: string; displayName: string } | null>(null)
 
   useEffect(() => {
     try {
@@ -58,22 +69,91 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
     return () => window.clearTimeout(timer)
   }, [query])
 
+  useEffect(() => {
+    if (!lastDeleted) return
+    const timer = window.setTimeout(() => setLastDeleted(null), 12000)
+    return () => window.clearTimeout(timer)
+  }, [lastDeleted])
+
+  const isTrash = filter.kind === 'trash'
   const labelId = filter.kind === 'label' ? filter.labelId : undefined
   const starred = filter.kind === 'starred'
   const listQuery = useQuery({
-    queryKey: ['contacts', debouncedQuery, labelId ?? '', starred ? '1' : '0'],
+    queryKey: ['contacts', filter.kind, debouncedQuery, labelId ?? '', starred ? '1' : '0'],
     queryFn: () => apiContacts({ q: debouncedQuery || undefined, labelId, starred }),
+    enabled: !isTrash,
   })
   const allQuery = useQuery({ queryKey: ['contacts-all'], queryFn: () => apiContacts({}) })
+  const trashQuery = useQuery({ queryKey: ['trash'], queryFn: apiTrash, enabled: isTrash })
 
-  const contacts: ContactSummary[] = listQuery.data?.contacts ?? []
+  const contacts: ContactSummary[] = isTrash ? [] : (listQuery.data?.contacts ?? [])
   const labels: Label[] = allQuery.data?.labels ?? listQuery.data?.labels ?? []
   const allCount = allQuery.data?.total ?? 0
+  const trashCount = allQuery.data?.trashCount ?? 0
+  const trashTotal = trashCount
   const starredCount = useMemo(
     () => (allQuery.data?.contacts ?? []).filter((c) => c.starred).length,
     [allQuery.data],
   )
   const groups = useMemo(() => groupContacts(contacts), [contacts])
+  const trashContacts: TrashedContactSummary[] = useMemo(() => {
+    const list = trashQuery.data?.contacts ?? []
+    const q = debouncedQuery.toLowerCase()
+    if (!q) return list
+    return list.filter((c) =>
+      [c.displayName, c.primaryEmail, c.primaryPhone, c.company].some((v) =>
+        (v ?? '').toLowerCase().includes(q),
+      ),
+    )
+  }, [trashQuery.data, debouncedQuery])
+
+  async function refreshContacts() {
+    await queryClient.invalidateQueries({ queryKey: ['contacts'] })
+    await queryClient.invalidateQueries({ queryKey: ['trash'] })
+    await queryClient.invalidateQueries({ queryKey: ['duplicates'] })
+  }
+
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => apiRestoreContact(id),
+    onSuccess: async (data) => {
+      setLastDeleted(null)
+      setFilter({ kind: 'all' })
+      setSelectedId(data.contact.id)
+      queryClient.setQueryData(['contact', data.contact.id], data)
+      await refreshContacts()
+    },
+    onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Could not restore contact.'),
+  })
+  const purgeMutation = useMutation({
+    mutationFn: (id: string) => apiPurgeContact(id),
+    onSuccess: async (_d, id) => {
+      if (selectedId === id) setSelectedId(null)
+      await refreshContacts()
+    },
+    onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Could not delete contact permanently.'),
+  })
+  const emptyTrashMutation = useMutation({
+    mutationFn: apiEmptyTrash,
+    onSuccess: async () => {
+      await refreshContacts()
+    },
+    onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Could not empty trash.'),
+  })
+
+  async function undoDelete() {
+    if (!lastDeleted) return
+    const deleted = lastDeleted
+    try {
+      const data = await apiRestoreContact(deleted.id)
+      setLastDeleted(null)
+      setFilter({ kind: 'all' })
+      setSelectedId(data.contact.id)
+      queryClient.setQueryData(['contact', data.contact.id], data)
+      await refreshContacts()
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : 'Could not restore contact.')
+    }
+  }
 
   const starMutation = useMutation({
     mutationFn: ({ id, starred }: { id: string; starred: boolean }) => apiStarContact(id, starred),
@@ -144,7 +224,9 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
       ? 'Starred'
       : filter.kind === 'label'
         ? labels.find((l) => l.id === filter.labelId)?.name ?? 'Label'
-        : 'All contacts'
+        : filter.kind === 'trash'
+          ? 'Trash'
+          : 'All contacts'
 
   return (
     <div className="ct-app">
@@ -174,6 +256,13 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
             onClick={() => { setFilter({ kind: 'starred' }); closeSidebarOnMobile() }}
           >
             <IconStar /> <span>Starred</span> <span className="ct-count">{starredCount}</span>
+          </button>
+          <button
+            type="button"
+            className={`ct-nav-item ${filter.kind === 'trash' ? 'is-active' : ''}`}
+            onClick={() => { setFilter({ kind: 'trash' }); setSelectedId(null); setQuery(''); closeSidebarOnMobile() }}
+          >
+            <IconTrash /> <span>Trash</span> <span className="ct-count">{trashCount}</span>
           </button>
         </nav>
 
@@ -281,6 +370,9 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
             <button type="button" className="ct-icon-btn" aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'} onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}>
               {theme === 'dark' ? <IconSun /> : <IconMoon />}
             </button>
+            <button type="button" className="ct-icon-btn" aria-label="Settings" onClick={() => setSettingsOpen(true)}>
+              <IconSettings />
+            </button>
             <button type="button" className="ct-link-btn" onClick={() => logoutMutation.mutate()}>
               Sign out
             </button>
@@ -300,7 +392,7 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
             <input
               type="search"
               aria-label="Search contacts"
-              placeholder="Search name, email, phone or company"
+              placeholder={isTrash ? 'Search trash' : 'Search name, email, phone or company'}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -319,14 +411,39 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
           <div>
             <h1>{filterTitle}</h1>
             <p className="ct-muted">
-              {listQuery.isPending ? 'Loading…' : `${listQuery.data?.total ?? 0} contact${(listQuery.data?.total ?? 0) === 1 ? '' : 's'}`}
-              {debouncedQuery ? ` matching “${debouncedQuery}”` : ''}
+              {isTrash ? (
+                trashQuery.isPending
+                  ? 'Loading…'
+                  : `${trashContacts.length} in trash · permanently deleted after 30 days`
+              ) : (
+                <>
+                  {listQuery.isPending ? 'Loading…' : `${listQuery.data?.total ?? 0} contact${(listQuery.data?.total ?? 0) === 1 ? '' : 's'}`}
+                  {debouncedQuery ? ` matching “${debouncedQuery}”` : ''}
+                </>
+              )}
             </p>
           </div>
-          {(filter.kind !== 'all' || debouncedQuery) && (
-            <button type="button" className="ct-btn ct-btn-sm" onClick={() => { setFilter({ kind: 'all' }); setQuery('') }}>
-              Clear filters
-            </button>
+          {isTrash ? (
+            trashContacts.length > 0 && (
+              <button
+                type="button"
+                className="ct-btn ct-btn-sm ct-btn-danger"
+                disabled={emptyTrashMutation.isPending}
+                onClick={() => {
+                  if (window.confirm(`Permanently delete all ${trashTotal} contact${trashTotal === 1 ? '' : 's'} in trash?`)) {
+                    emptyTrashMutation.mutate()
+                  }
+                }}
+              >
+                {emptyTrashMutation.isPending ? 'Emptying…' : 'Empty trash'}
+              </button>
+            )
+          ) : (
+            (filter.kind !== 'all' || debouncedQuery) && (
+              <button type="button" className="ct-btn ct-btn-sm" onClick={() => { setFilter({ kind: 'all' }); setQuery('') }}>
+                Clear filters
+              </button>
+            )
           )}
         </div>
 
@@ -346,6 +463,76 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
         )}
 
         <section className="ct-content">
+          {isTrash ? (
+            <div className="ct-list" aria-label="Trash">
+              {trashQuery.isPending && (
+                <div className="ct-empty">
+                  <p className="ct-muted">Loading trash…</p>
+                </div>
+              )}
+              {trashQuery.isError && (
+                <div className="ct-notice ct-notice-danger ct-inline-notice" role="alert">
+                  {trashQuery.error instanceof ApiError ? trashQuery.error.message : 'Could not load trash.'}
+                  <button type="button" className="ct-btn ct-btn-sm" onClick={() => trashQuery.refetch()}>
+                    Retry
+                  </button>
+                </div>
+              )}
+              {!trashQuery.isPending && trashContacts.length === 0 && (
+                <div className="ct-empty">
+                  <div className="ct-avatar ct-avatar-xl">
+                    <IconTrash width={26} height={26} />
+                  </div>
+                  <h2>Trash is empty</h2>
+                  <p className="ct-muted">
+                    Deleted contacts stay here for 30 days before they are permanently removed.
+                  </p>
+                </div>
+              )}
+              {trashContacts.map((t) => (
+                <div className="ct-row ct-trash-row" key={t.id}>
+                  <span
+                    className="ct-avatar ct-avatar-md"
+                    style={{ background: t.hasPhoto ? undefined : avatarColor(t.displayName) }}
+                  >
+                    {t.hasPhoto ? (
+                      <img src={photoUrl(t.id, t.photoUpdatedAt)} alt="" loading="lazy" />
+                    ) : (
+                      <span>{initialsOf(t.displayName)}</span>
+                    )}
+                  </span>
+                  <span className="ct-row-text">
+                    <span className="ct-row-name">{t.displayName}</span>
+                    <span className="ct-row-sub">
+                      {contactSubtitle(t)} · deleted {new Date(t.deletedAt).toLocaleDateString()}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className="ct-btn ct-btn-sm"
+                    disabled={restoreMutation.isPending}
+                    onClick={() => restoreMutation.mutate(t.id)}
+                  >
+                    <IconUndo width={14} height={14} /> Restore
+                  </button>
+                  <button
+                    type="button"
+                    className="ct-icon-btn ct-danger-icon"
+                    aria-label={`Delete ${t.displayName} forever`}
+                    disabled={purgeMutation.isPending}
+                    onClick={() => {
+                      if (window.confirm(`Permanently delete ${t.displayName}? This cannot be undone.`)) {
+                        purgeMutation.mutate(t.id)
+                      }
+                    }}
+                  >
+                    <IconTrash width={16} height={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
           <div className="ct-list" aria-label="Contacts list">
             {listQuery.isPending && (
               <div className="ct-empty">
@@ -433,7 +620,12 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
               key={selectedId}
               contactId={selectedId}
               onEdit={(c) => setEditing({ contact: c })}
-              onDeleted={() => setSelectedId(null)}
+              onDeleted={(c) => {
+                setSelectedId(null)
+                setLastDeleted({ id: c.id, displayName: c.displayName })
+                void queryClient.invalidateQueries({ queryKey: ['trash'] })
+                void queryClient.invalidateQueries({ queryKey: ['contacts-all'] })
+              }}
               onClose={() => setSelectedId(null)}
             />
           ) : (
@@ -444,6 +636,8 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
               <h2>Select a contact</h2>
               <p className="ct-muted">Pick someone from the list to see their details, or create a new contact.</p>
             </aside>
+          )}
+            </>
           )}
         </section>
       </main>
@@ -458,9 +652,12 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
             setSelectedId(contact.id)
             queryClient.setQueryData(['contact', contact.id], { contact })
           }}
-          onDeleted={() => {
+          onDeleted={(c) => {
             setEditing(null)
             setSelectedId(null)
+            if (c) setLastDeleted({ id: c.id, displayName: c.displayName })
+            void queryClient.invalidateQueries({ queryKey: ['trash'] })
+            void queryClient.invalidateQueries({ queryKey: ['contacts-all'] })
           }}
         />
       )}
@@ -473,6 +670,23 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
             setShowDuplicates(false)
           }}
         />
+      )}
+      {settingsOpen && <SettingsDialog email={user.email} onClose={() => setSettingsOpen(false)} />}
+      {lastDeleted && (
+        <div className="ct-toast" role="status">
+          <span>“{lastDeleted.displayName}” moved to trash</span>
+          <button type="button" className="ct-link-btn ct-toast-action" onClick={() => void undoDelete()}>
+            <IconUndo width={14} height={14} /> Undo
+          </button>
+          <button
+            type="button"
+            className="ct-icon-btn ct-icon-btn-xs"
+            aria-label="Dismiss"
+            onClick={() => setLastDeleted(null)}
+          >
+            <IconClose width={13} height={13} />
+          </button>
+        </div>
       )}
     </div>
   )

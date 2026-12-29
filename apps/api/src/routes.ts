@@ -7,6 +7,7 @@ import {
   labelUpdateSchema,
   loginRequestSchema,
   mergeRequestSchema,
+  passwordChangeRequestSchema,
   signupRequestSchema,
   starRequestSchema,
   type ContactInput,
@@ -41,35 +42,54 @@ import {
   deleteContactPhoto,
   deleteLabel,
   ensureLabelByName,
+  countTrashForUser,
   countUsers,
+  emptyTrash,
   findLabelById,
   findUserByEmail,
   getContactById,
   getContactPhoto,
   listContactsForUser,
   listLabelsForUser,
+  listSessionsForUser,
+  listTrashForUser,
+  purgeContact,
+  restoreContact,
+  revokeOtherSessions,
   revokeSession,
   setContactPhoto,
   setContactStarred,
   toParsedContact,
   updateContact,
   updateLabel,
+  updateUserPassword,
   type ContactWrite,
   type Db,
   type FullContact,
   type User,
 } from '@contactsx/db'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { fail, requireAuth, resolveAuth, serializeSessionCookie, SESSION_COOKIE, type AuthContext } from './auth.ts'
+import {
+  clearCookieFor,
+  fail,
+  requireAuth,
+  resolveAuth,
+  serializeSessionCookie,
+  SESSION_COOKIE,
+  type AuthContext,
+} from './auth.ts'
 import { parseBody } from './body.ts'
 import { cookieShouldBeSecure, type ApiConfig } from './config.ts'
+import { RateLimiter } from './rate-limit.ts'
 import {
   authData,
   iso,
   meData,
   serializeContact,
   serializeLabel,
+  serializeSession,
   serializeSummary,
+  serializeTrashedSummary,
 } from './serialize.ts'
 
 const DUMMY_PASSWORD_HASH = hashPassword('contactsx-timing-equalizer-not-a-real-password')
@@ -186,6 +206,25 @@ function sortedContacts(contacts: FullContact[]): FullContact[] {
 export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   const { config, db, now } = deps
 
+  // ── Auth rate limiters (per IP / per account) ─────────────────────────────
+  const loginAccountLimiter = new RateLimiter(config.rateLimitLoginWindowMs, config.rateLimitLoginMax, now)
+  const loginIpLimiter = new RateLimiter(
+    config.rateLimitLoginWindowMs,
+    Math.max(config.rateLimitLoginMax * 3, 20),
+    now,
+  )
+  const signupLimiter = new RateLimiter(config.rateLimitSignupWindowMs, config.rateLimitSignupMax, now)
+  const passwordLimiter = new RateLimiter(config.rateLimitPasswordWindowMs, config.rateLimitPasswordMax, now)
+
+  function rateLimited(reply: FastifyReply, decision: { allowed: true } | { allowed: false; retryAfterSeconds: number }): boolean {
+    if (decision.allowed) return false
+    reply.header('Retry-After', String(decision.retryAfterSeconds))
+    fail(reply, 429, ERROR_CODES.rateLimited, 'Too many attempts. Try again later.', {
+      retryAfterSeconds: decision.retryAfterSeconds,
+    })
+    return true
+  }
+
   // ── Health ────────────────────────────────────────────────────────────────
   app.get('/api/v1/health', async () => ({
     ok: true as const,
@@ -205,6 +244,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   }
 
   app.post('/api/v1/auth/signup', async (req, reply) => {
+    if (rateLimited(reply, signupLimiter.check(req.ip ?? 'unknown'))) return reply
     const parsed = parseBody(signupRequestSchema, req.body)
     if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid signup request.', parsed.details)
     const body = parsed.data
@@ -254,6 +294,8 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid login request.', parsed.details)
     const body = parsed.data
     const email = normalizeEmail(body.email)
+    if (rateLimited(reply, loginIpLimiter.check(req.ip ?? 'unknown'))) return reply
+    if (rateLimited(reply, loginAccountLimiter.check(`${req.ip ?? 'unknown'}|${email}`))) return reply
     const user = findUserByEmail(db, email)
     const hash = user?.passwordHash ?? DUMMY_PASSWORD_HASH
     const valid = verifyPassword(body.password, hash) && user != null
@@ -296,6 +338,55 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return reply.send({ ok: true as const, data: meData(ctx.user, ctx.session) })
   })
 
+  app.post('/api/v1/auth/password', async (req, reply) => {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return reply
+    if (rateLimited(reply, passwordLimiter.check(ctx.user.id))) return reply
+    const parsed = parseBody(passwordChangeRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid password change request.', parsed.details)
+    const { currentPassword, newPassword } = parsed.data
+    if (!verifyPassword(currentPassword, ctx.user.passwordHash)) {
+      return fail(reply, 400, ERROR_CODES.invalidCredentials, 'Current password is incorrect.')
+    }
+    const pwError = validatePassword(newPassword)
+    if (pwError) return fail(reply, 400, ERROR_CODES.validation, pwError)
+    if (newPassword === currentPassword) {
+      return fail(reply, 400, ERROR_CODES.validation, 'New password must be different from the current one.')
+    }
+    updateUserPassword(db, ctx.user.id, hashPassword(newPassword))
+    const nowMs = now()
+    revokeOtherSessions(db, ctx.user.id, ctx.session.id, nowMs)
+    return reply.send({ ok: true as const, data: { changed: true as const } })
+  })
+
+  app.get('/api/v1/auth/sessions', async (req, reply) => {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return reply
+    const nowMs = now()
+    const sessions = listSessionsForUser(db, ctx.user.id)
+      .filter((session) => session.expiresAt > nowMs)
+      .map((session) => ({ ...serializeSession(session), current: session.id === ctx.session.id }))
+    return reply.send({ ok: true as const, data: { sessions } })
+  })
+
+  app.delete('/api/v1/auth/sessions/:id', async (req, reply) => {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    if (!revokeSession(db, ctx.user.id, id, now())) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Session not found.')
+    }
+    if (id === ctx.session.id) reply.header('set-cookie', clearCookieFor(req, config))
+    return reply.send({ ok: true as const, data: { revoked: true as const } })
+  })
+
+  app.post('/api/v1/auth/sessions/revoke-others', async (req, reply) => {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return reply
+    const revoked = revokeOtherSessions(db, ctx.user.id, ctx.session.id, now())
+    return reply.send({ ok: true as const, data: { revoked } })
+  })
+
   // ── Contacts ──────────────────────────────────────────────────────────────
   function auth(req: FastifyRequest, reply: FastifyReply): AuthContext | null {
     return requireAuth(req, reply, deps)
@@ -312,7 +403,12 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const labels = listLabelsForUser(db, ctx.user.id).map(serializeLabel)
     return reply.send({
       ok: true as const,
-      data: { contacts: contacts.map(serializeSummary), total: contacts.length, labels },
+      data: {
+        contacts: contacts.map(serializeSummary),
+        total: contacts.length,
+        labels,
+        trashCount: countTrashForUser(db, ctx.user.id),
+      },
     })
   })
 
@@ -324,6 +420,42 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const write = toWrite(parsed.data)
     const contact = createContact(db, ctx.user.id, write, now())
     return reply.code(201).send({ ok: true as const, data: { contact: serializeContact(contact) } })
+  })
+
+  app.get('/api/v1/contacts/trash', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const contacts = listTrashForUser(db, ctx.user.id)
+    return reply.send({
+      ok: true as const,
+      data: { contacts: contacts.map(serializeTrashedSummary), total: contacts.length },
+    })
+  })
+
+  app.delete('/api/v1/contacts/trash', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const purged = emptyTrash(db, ctx.user.id)
+    return reply.send({ ok: true as const, data: { purged } })
+  })
+
+  app.post('/api/v1/contacts/:id/restore', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    const restored = restoreContact(db, ctx.user.id, id, now())
+    if (!restored) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found in trash.')
+    return reply.send({ ok: true as const, data: { contact: serializeContact(restored) } })
+  })
+
+  app.delete('/api/v1/contacts/:id/purge', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    if (!purgeContact(db, ctx.user.id, id)) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found in trash.')
+    }
+    return reply.send({ ok: true as const, data: { deleted: true as const } })
   })
 
   app.get('/api/v1/contacts/:id', async (req, reply) => {
@@ -363,7 +495,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const ctx = auth(req, reply)
     if (!ctx) return reply
     const { id } = req.params as { id: string }
-    if (!deleteContact(db, ctx.user.id, id)) {
+    if (!deleteContact(db, ctx.user.id, id, now())) {
       return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
     }
     return reply.send({ ok: true as const, data: { deleted: true as const } })
@@ -455,9 +587,17 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     }
     const updated = updateLabel(db, ctx.user.id, id, parsed.data)
     if (!updated) return fail(reply, 404, ERROR_CODES.notFound, 'Label not found.')
-    const count = (
-      db.prepare('SELECT COUNT(*) AS n FROM contact_labels WHERE label_id = ?').get(id) as { n: number }
-    ).n
+    const count = Number(
+      (
+        db
+          .prepare(
+            `SELECT COUNT(*) AS n FROM contact_labels cl
+             JOIN contacts c ON c.id = cl.contact_id AND c.deleted_at IS NULL
+             WHERE cl.label_id = ?`,
+          )
+          .get(id) as { n: number }
+      ).n,
+    )
     return reply.send({ ok: true as const, data: { label: serializeLabel({ ...updated, contactCount: count }) } })
   })
 
@@ -544,7 +684,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     write.starred = merged.starred
     const nowMs = now()
     const updated = updateContact(db, ctx.user.id, primaryId, write, nowMs)
-    for (const o of others) deleteContact(db, ctx.user.id, o.id)
+    for (const o of others) deleteContact(db, ctx.user.id, o.id, nowMs)
     return reply.send({ ok: true as const, data: { contact: serializeContact(updated!) } })
   })
 
@@ -558,7 +698,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     let incoming: ParsedContact[]
     try {
       incoming = format === 'google_csv' ? parseGoogleCsv(data) : parseVcards(data)
-    } catch (err) {
+    } catch {
       return fail(reply, 400, ERROR_CODES.validation, `Could not parse ${format} data.`)
     }
     const existing = listContactsForUser(db, ctx.user.id)

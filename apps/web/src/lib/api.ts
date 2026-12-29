@@ -1,12 +1,13 @@
 import type {
   Contact,
   ContactInput,
-  ContactSummary,
   ContactsListData,
   DuplicateGroup,
   ImportResult,
   Label,
   MeData,
+  SessionInfo,
+  TrashListData,
 } from '@contactsx/contract'
 
 export class ApiError extends Error {
@@ -61,6 +62,22 @@ export const apiSignup = (input: { email: string; password: string; displayName?
     body: JSON.stringify({ ...input, client: 'browser' }),
   })
 export const apiLogout = () => apiRequest<{ revoked: boolean }>('/api/v1/auth/logout', { method: 'POST' })
+export const apiChangePassword = (input: { currentPassword: string; newPassword: string }) =>
+  apiRequest<{ changed: boolean }>('/api/v1/auth/password', { method: 'POST', body: JSON.stringify(input) })
+export const apiSessions = () =>
+  apiRequest<{ sessions: Array<SessionInfo & { current: boolean }> }>('/api/v1/auth/sessions')
+export const apiRevokeSession = (id: string) =>
+  apiRequest<{ revoked: boolean }>(`/api/v1/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const apiRevokeOtherSessions = () =>
+  apiRequest<{ revoked: number }>('/api/v1/auth/sessions/revoke-others', { method: 'POST' })
+
+export const apiTrash = () => apiRequest<TrashListData>('/api/v1/contacts/trash')
+export const apiRestoreContact = (id: string) =>
+  apiRequest<{ contact: Contact }>(`/api/v1/contacts/${encodeURIComponent(id)}/restore`, { method: 'POST' })
+export const apiPurgeContact = (id: string) =>
+  apiRequest<{ deleted: boolean }>(`/api/v1/contacts/${encodeURIComponent(id)}/purge`, { method: 'DELETE' })
+export const apiEmptyTrash = () =>
+  apiRequest<{ purged: number }>('/api/v1/contacts/trash', { method: 'DELETE' })
 
 export const apiContacts = (opts: { q?: string; labelId?: string; starred?: boolean }) => {
   const params = new URLSearchParams()
@@ -129,4 +146,14 @@ export function photoUrl(id: string, updatedAt: string | null): string {
   return `/api/v1/contacts/${encodeURIComponent(id)}/photo?t=${encodeURIComponent(updatedAt ?? '0')}`
 }
 
-export type { Contact, ContactInput, ContactSummary, Label, DuplicateGroup, ImportResult }
+export type {
+  Contact,
+  ContactInput,
+  ContactSummary,
+  DuplicateGroup,
+  ImportResult,
+  Label,
+  SessionInfo,
+  SessionListItem,
+  TrashedContactSummary,
+} from '@contactsx/contract'

@@ -73,7 +73,7 @@ export function ContactEditor({
   labels: Label[]
   onClose: () => void
   onSaved: (contact: Contact) => void
-  onDeleted: () => void
+  onDeleted: (contact: Contact | null) => void
 }) {
   const queryClient = useQueryClient()
   const isEdit = contact != null
@@ -111,7 +111,7 @@ export function ContactEditor({
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['contacts'] })
       await queryClient.invalidateQueries({ queryKey: ['duplicates'] })
-      onDeleted()
+      onDeleted(contact)
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not delete contact.'),
   })
@@ -280,7 +280,7 @@ export function ContactEditor({
                 + Add email
               </button>
             </div>
-            {emails.map((row, i) => (
+            {emails.map((row) => (
               <div className="ct-entry-row" key={row.key}>
                 <select
                   className="ct-select ct-entry-label"

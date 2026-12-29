@@ -70,6 +70,7 @@ export type FullContact = {
   labels: Array<{ id: string; name: string; color: string }>
   createdAt: number
   updatedAt: number
+  deletedAt: number | null
 }
 
 export type ContactWrite = {
@@ -230,6 +231,20 @@ export function listSessionsForUser(db: Db, userId: string): Session[] {
   return rows.map(rowToSession)
 }
 
+export function revokeOtherSessions(db: Db, userId: string, keepSessionId: string, now: number): number {
+  const result = db
+    .prepare(
+      'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND id != ? AND revoked_at IS NULL',
+    )
+    .run(now, userId, keepSessionId)
+  return result.changes
+}
+
+export function updateUserPassword(db: Db, userId: string, passwordHash: string): boolean {
+  const result = db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(passwordHash, userId)
+  return result.changes > 0
+}
+
 // ── Labels ───────────────────────────────────────────────────────────────────
 function rowToLabel(row: Record<string, unknown>): LabelRow {
   return {
@@ -245,7 +260,9 @@ function rowToLabel(row: Record<string, unknown>): LabelRow {
 export function listLabelsForUser(db: Db, userId: string): LabelWithCount[] {
   const rows = db
     .prepare(
-      `SELECT l.*, (SELECT COUNT(*) FROM contact_labels cl WHERE cl.label_id = l.id) AS contact_count
+      `SELECT l.*, (SELECT COUNT(*) FROM contact_labels cl
+        JOIN contacts c ON c.id = cl.contact_id AND c.deleted_at IS NULL
+        WHERE cl.label_id = l.id) AS contact_count
        FROM labels l WHERE l.user_id = ? ORDER BY l.sort ASC, l.name COLLATE NOCASE ASC`,
     )
     .all(userId) as Array<Record<string, unknown>>
@@ -338,6 +355,7 @@ type ContactBaseRow = {
   starred: number
   created_at: number
   updated_at: number
+  deleted_at: number | null
   photo_updated_at: number | null
 }
 
@@ -443,16 +461,23 @@ function hydrateContacts(db: Db, rows: ContactBaseRow[]): FullContact[] {
     labels: labelMap.get(r.id) ?? [],
     createdAt: Number(r.created_at),
     updatedAt: Number(r.updated_at),
+    deletedAt: r.deleted_at == null ? null : Number(r.deleted_at),
   }))
 }
 
 const BASE_SELECT = `SELECT c.*, p.updated_at AS photo_updated_at
   FROM contacts c LEFT JOIN contact_photos p ON p.contact_id = c.id`
 
-export function getContactById(db: Db, userId: string, id: string): FullContact | null {
-  const row = db.prepare(`${BASE_SELECT} WHERE c.id = ? AND c.user_id = ?`).get(id, userId) as
-    | ContactBaseRow
-    | undefined
+export function getContactById(
+  db: Db,
+  userId: string,
+  id: string,
+  opts: { includeDeleted?: boolean } = {},
+): FullContact | null {
+  const deletedClause = opts.includeDeleted ? '' : ' AND c.deleted_at IS NULL'
+  const row = db
+    .prepare(`${BASE_SELECT} WHERE c.id = ? AND c.user_id = ?${deletedClause}`)
+    .get(id, userId) as ContactBaseRow | undefined
   if (!row) return null
   return hydrateContacts(db, [row])[0] ?? null
 }
@@ -462,7 +487,7 @@ export function listContactsForUser(
   userId: string,
   opts: { q?: string; labelId?: string; starred?: boolean } = {},
 ): FullContact[] {
-  const where: string[] = ['c.user_id = ?']
+  const where: string[] = ['c.user_id = ?', 'c.deleted_at IS NULL']
   const params: unknown[] = [userId]
   const q = opts.q?.trim()
   if (q) {
@@ -484,6 +509,23 @@ export function listContactsForUser(
     .prepare(`${BASE_SELECT} WHERE ${where.join(' AND ')}`)
     .all(...params) as ContactBaseRow[]
   return hydrateContacts(db, rows)
+}
+
+export function listTrashForUser(db: Db, userId: string): FullContact[] {
+  const rows = db
+    .prepare(`${BASE_SELECT} WHERE c.user_id = ? AND c.deleted_at IS NOT NULL ORDER BY c.deleted_at DESC`)
+    .all(userId) as ContactBaseRow[]
+  return hydrateContacts(db, rows)
+}
+
+export function countTrashForUser(db: Db, userId: string): number {
+  return Number(
+    (
+      db
+        .prepare('SELECT COUNT(*) AS n FROM contacts WHERE user_id = ? AND deleted_at IS NOT NULL')
+        .get(userId) as { n: number }
+    ).n,
+  )
 }
 
 // ── Contact writes ───────────────────────────────────────────────────────────
@@ -676,15 +718,79 @@ export function setContactStarred(
   return getContactById(db, userId, id)
 }
 
-export function deleteContact(db: Db, userId: string, id: string): boolean {
+/** Soft delete: the contact moves to Trash (hidden from list/search/import, restorable). */
+export function deleteContact(db: Db, userId: string, id: string, now: number): boolean {
   const tx = db.transaction(() => {
-    const exists = db.prepare('SELECT id FROM contacts WHERE id = ? AND user_id = ?').get(id, userId)
+    const exists = db
+      .prepare('SELECT id FROM contacts WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
+      .get(id, userId)
     if (!exists) return false
+    db.prepare('UPDATE contacts SET deleted_at = ?, updated_at = ? WHERE id = ? AND user_id = ?').run(
+      now,
+      now,
+      id,
+      userId,
+    )
+    db.prepare('DELETE FROM contacts_fts WHERE contact_id = ?').run(id)
+    return true
+  })
+  return tx() as boolean
+}
+
+export function restoreContact(db: Db, userId: string, id: string, now: number): FullContact | null {
+  const tx = db.transaction(() => {
+    const existing = getContactById(db, userId, id, { includeDeleted: true })
+    if (!existing || existing.deletedAt == null) return false
+    db.prepare('UPDATE contacts SET deleted_at = NULL, updated_at = ? WHERE id = ? AND user_id = ?').run(
+      now,
+      id,
+      userId,
+    )
+    const restored = getContactById(db, userId, id)
+    if (restored) indexContact(db, restored)
+    return restored != null
+  })
+  return tx() ? getContactById(db, userId, id) : null
+}
+
+/** Permanently remove a trashed contact (and its photo/children via FK cascade). */
+export function purgeContact(db: Db, userId: string, id: string): boolean {
+  const tx = db.transaction(() => {
+    const row = db
+      .prepare('SELECT id FROM contacts WHERE id = ? AND user_id = ? AND deleted_at IS NOT NULL')
+      .get(id, userId)
+    if (!row) return false
     db.prepare('DELETE FROM contacts_fts WHERE contact_id = ?').run(id)
     db.prepare('DELETE FROM contacts WHERE id = ? AND user_id = ?').run(id, userId)
     return true
   })
   return tx() as boolean
+}
+
+export function emptyTrash(db: Db, userId: string): number {
+  const tx = db.transaction(() => {
+    const ids = db
+      .prepare('SELECT id FROM contacts WHERE user_id = ? AND deleted_at IS NOT NULL')
+      .all(userId) as Array<{ id: string }>
+    for (const row of ids) db.prepare('DELETE FROM contacts_fts WHERE contact_id = ?').run(row.id)
+    const result = db.prepare('DELETE FROM contacts WHERE user_id = ? AND deleted_at IS NOT NULL').run(userId)
+    return result.changes
+  })
+  return tx() as number
+}
+
+/** Auto-purge trashed contacts older than the retention cutoff. */
+export function purgeExpiredTrash(db: Db, cutoffMs: number): number {
+  const tx = db.transaction(() => {
+    const ids = db
+      .prepare('SELECT id FROM contacts WHERE deleted_at IS NOT NULL AND deleted_at < ?')
+      .all(cutoffMs) as Array<{ id: string }>
+    if (ids.length === 0) return 0
+    for (const row of ids) db.prepare('DELETE FROM contacts_fts WHERE contact_id = ?').run(row.id)
+    const result = db.prepare('DELETE FROM contacts WHERE deleted_at IS NOT NULL AND deleted_at < ?').run(cutoffMs)
+    return result.changes
+  })
+  return tx() as number
 }
 
 // ── Photos ───────────────────────────────────────────────────────────────────
@@ -696,7 +802,9 @@ export function setContactPhoto(
   bytes: Buffer,
   now: number,
 ): { hasPhoto: boolean; photoUpdatedAt: number } | null {
-  const existing = db.prepare('SELECT id FROM contacts WHERE id = ? AND user_id = ?').get(contactId, userId)
+  const existing = db
+    .prepare('SELECT id FROM contacts WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
+    .get(contactId, userId)
   if (!existing) return null
   db.prepare(
     `INSERT INTO contact_photos (contact_id, mime, bytes, updated_at) VALUES (?, ?, ?, ?)
@@ -707,7 +815,9 @@ export function setContactPhoto(
 }
 
 export function deleteContactPhoto(db: Db, userId: string, contactId: string, now: number): boolean {
-  const existing = db.prepare('SELECT id FROM contacts WHERE id = ? AND user_id = ?').get(contactId, userId)
+  const existing = db
+    .prepare('SELECT id FROM contacts WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
+    .get(contactId, userId)
   if (!existing) return false
   db.prepare('DELETE FROM contact_photos WHERE contact_id = ?').run(contactId)
   db.prepare('UPDATE contacts SET updated_at = ? WHERE id = ? AND user_id = ?').run(now, contactId, userId)

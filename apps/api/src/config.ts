@@ -13,6 +13,13 @@ export type ApiConfig = {
   sessionTtlMs: number
   logLevel: string
   version: string
+  /** Sliding-window auth rate limits (in-memory per API process). */
+  rateLimitLoginMax: number
+  rateLimitLoginWindowMs: number
+  rateLimitSignupMax: number
+  rateLimitSignupWindowMs: number
+  rateLimitPasswordMax: number
+  rateLimitPasswordWindowMs: number
 }
 
 function intFromEnv(raw: string | undefined, fallback: number): number {
@@ -67,5 +74,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
       1000,
     logLevel: env.CONTACTSX_LOG_LEVEL?.trim() || 'info',
     version: env.CONTACTSX_VERSION?.trim() || CONTACTSX_VERSION,
+    rateLimitLoginMax: intFromEnv(env.CONTACTSX_RATELIMIT_LOGIN_MAX, 10),
+    rateLimitLoginWindowMs: intFromEnv(env.CONTACTSX_RATELIMIT_LOGIN_WINDOW_MS, 15 * 60 * 1000),
+    rateLimitSignupMax: intFromEnv(env.CONTACTSX_RATELIMIT_SIGNUP_MAX, 10),
+    rateLimitSignupWindowMs: intFromEnv(env.CONTACTSX_RATELIMIT_SIGNUP_WINDOW_MS, 60 * 60 * 1000),
+    rateLimitPasswordMax: intFromEnv(env.CONTACTSX_RATELIMIT_PASSWORD_MAX, 5),
+    rateLimitPasswordWindowMs: intFromEnv(env.CONTACTSX_RATELIMIT_PASSWORD_WINDOW_MS, 15 * 60 * 1000),
   }
 }

@@ -95,6 +95,18 @@ export const meDataSchema = z.object({
 })
 export const meResponseSchema = okEnvelope(meDataSchema)
 export const logoutResponseSchema = okEnvelope(z.object({ revoked: z.literal(true) }))
+export const sessionListItemSchema = sessionInfoSchema.extend({ current: z.boolean() })
+export const sessionsResponseSchema = okEnvelope(
+  z.object({ sessions: z.array(sessionListItemSchema) }),
+)
+export const revokeOthersResponseSchema = okEnvelope(
+  z.object({ revoked: z.number().int().nonnegative() }),
+)
+export const passwordChangeRequestSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(1).max(200),
+})
+export const passwordChangeResponseSchema = okEnvelope(z.object({ changed: z.literal(true) }))
 
 // ── Labels ───────────────────────────────────────────────────────────────────
 export const labelSchema = z.object({
@@ -258,7 +270,20 @@ export const contactsListDataSchema = z.object({
   total: z.number().int().nonnegative(),
   /** Label counts are included so clients can paint the sidebar without a second call. */
   labels: z.array(labelSchema),
+  /** Number of contacts waiting in Trash (0 when omitted by older servers). */
+  trashCount: z.number().int().nonnegative().default(0),
 })
+export const trashedContactSummarySchema = contactSummarySchema.extend({
+  deletedAt: isoTimestampSchema,
+})
+export const trashListDataSchema = z.object({
+  contacts: z.array(trashedContactSummarySchema),
+  total: z.number().int().nonnegative(),
+})
+export const trashListResponseSchema = okEnvelope(trashListDataSchema)
+export const emptyTrashResponseSchema = okEnvelope(
+  z.object({ purged: z.number().int().nonnegative() }),
+)
 export const contactsListResponseSchema = okEnvelope(contactsListDataSchema)
 export const contactResponseSchema = okEnvelope(z.object({ contact: contactSchema }))
 export const deleteResponseSchema = okEnvelope(z.object({ deleted: z.literal(true) }))
@@ -300,6 +325,9 @@ export const exportFormatSchema = z.enum(['google_csv', 'vcard'])
 
 export type PublicUser = z.infer<typeof publicUserSchema>
 export type SessionInfo = z.infer<typeof sessionInfoSchema>
+export type SessionListItem = z.infer<typeof sessionListItemSchema>
+export type TrashedContactSummary = z.infer<typeof trashedContactSummarySchema>
+export type TrashListData = z.infer<typeof trashListDataSchema>
 export type AuthData = z.infer<typeof authDataSchema>
 export type MeData = z.infer<typeof meDataSchema>
 export type Label = z.infer<typeof labelSchema>

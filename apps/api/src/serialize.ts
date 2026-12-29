@@ -88,6 +88,13 @@ export function serializeContact(c: FullContact): Contact {
   }
 }
 
+export function serializeTrashedSummary(c: FullContact) {
+  return {
+    ...serializeSummary(c),
+    deletedAt: iso(c.deletedAt ?? 0),
+  }
+}
+
 export function serializeSummary(c: FullContact): ContactSummary {
   const primaryEmail = c.emails.find((e) => e.primary)?.value ?? c.emails[0]?.value ?? ''
   const primaryPhone = c.phones.find((p) => p.primary)?.value ?? c.phones[0]?.value ?? ''
