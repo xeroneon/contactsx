@@ -789,10 +789,13 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
       sortParsed.data,
     )
     const labels = listLabelsForUser(db, ctx.user.id).map(serializeLabel)
+    const includeDetails = query.details === '1' || query.details === 'true'
+    const opts = contacts.map((c) => viewOpts(c, ctx.user.id))
     return reply.send({
       ok: true as const,
       data: {
-        contacts: contacts.map((c) => serializeSummary(c, viewOpts(c, ctx.user.id))),
+        contacts: contacts.map((c, i) => serializeSummary(c, opts[i])),
+        ...(includeDetails ? { details: contacts.map((c, i) => serializeContact(c, opts[i])) } : {}),
         total: contacts.length,
         labels,
         trashCount: countTrashForUser(db, ctx.user.id),

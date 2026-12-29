@@ -120,6 +120,7 @@ export function ContactEditor({
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['contacts'] })
       await queryClient.invalidateQueries({ queryKey: ['duplicates'] })
+      await queryClient.invalidateQueries({ queryKey: ['contact-events'] })
       onDeleted(contact)
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Could not delete contact.'),
@@ -193,6 +194,7 @@ export function ContactEditor({
       }
       await queryClient.invalidateQueries({ queryKey: ['contacts'] })
       await queryClient.invalidateQueries({ queryKey: ['duplicates'] })
+      await queryClient.invalidateQueries({ queryKey: ['contact-events'] })
       onSaved(saved)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save contact.')

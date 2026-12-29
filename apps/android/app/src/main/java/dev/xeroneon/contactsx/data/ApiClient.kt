@@ -134,6 +134,7 @@ class ApiClient(private val http: OkHttpClient = defaultHttpClient()) {
             if (!q.isNullOrBlank()) add("q=${enc(q)}")
             if (!labelId.isNullOrBlank()) add("labelId=${enc(labelId)}")
             if (starred) add("starred=1")
+            add("details=1")
         }
         val qs = if (params.isEmpty()) "" else "?" + params.joinToString("&")
         return execute(origin, token, "/api/v1/contacts$qs", "GET", null, ContactsListData.serializer())

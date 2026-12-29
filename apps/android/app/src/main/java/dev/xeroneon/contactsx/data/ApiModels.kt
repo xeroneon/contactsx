@@ -171,6 +171,8 @@ data class ContactSummaryDto(
 @Serializable
 data class ContactsListData(
     val contacts: List<ContactSummaryDto> = emptyList(),
+    /** Full records when the server is asked for details=1; opens any contact instantly. */
+    val details: List<ContactDto> = emptyList(),
     val total: Int = 0,
     val labels: List<LabelDto> = emptyList(),
 )

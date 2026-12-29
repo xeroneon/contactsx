@@ -103,12 +103,19 @@ export const apiPurgeContact = (id: string) =>
 export const apiEmptyTrash = () =>
   apiRequest<{ purged: number }>('/api/v1/contacts/trash', { method: 'DELETE' })
 
-export const apiContacts = (opts: { q?: string; labelId?: string; starred?: boolean; sort?: string }) => {
+export const apiContacts = (opts: {
+  q?: string
+  labelId?: string
+  starred?: boolean
+  sort?: string
+  details?: boolean
+}) => {
   const params = new URLSearchParams()
   if (opts.q) params.set('q', opts.q)
   if (opts.labelId) params.set('labelId', opts.labelId)
   if (opts.starred) params.set('starred', '1')
   if (opts.sort && opts.sort !== 'name') params.set('sort', opts.sort)
+  if (opts.details) params.set('details', '1')
   const qs = params.toString()
   return apiRequest<ContactsListData>(`/api/v1/contacts${qs ? `?${qs}` : ''}`)
 }

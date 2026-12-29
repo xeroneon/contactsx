@@ -11,7 +11,7 @@ class OfflineCacheStore(context: Context) {
 
     fun save(data: ContactsListData) {
         runCatching {
-            file.writeText(ApiJson.encodeToString(ContactsListData.serializer(), data))
+            file.writeText(ApiJson.encodeToString(ContactsListData.serializer(), data.copy(details = emptyList())))
         }
     }
 

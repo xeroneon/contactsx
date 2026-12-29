@@ -4,6 +4,8 @@ import type { Contact, ContactSummary, Label, TrashedContactSummary } from '~/li
 import {
   ApiError,
   apiBulkContacts,
+  apiContact,
+  apiContactEvents,
   apiContacts,
   apiCreateLabel,
   apiDeleteLabel,
@@ -88,7 +90,7 @@ export function AppShell({ user }: { user: { email: string; displayName: string;
   const starred = filter.kind === 'starred'
   const listQuery = useQuery({
     queryKey: ['contacts', filter.kind, debouncedQuery, labelId ?? '', starred ? '1' : '0', sort],
-    queryFn: () => apiContacts({ q: debouncedQuery || undefined, labelId, starred, sort }),
+    queryFn: () => apiContacts({ q: debouncedQuery || undefined, labelId, starred, sort, details: true }),
     enabled: !isTrash,
   })
   const allQuery = useQuery({ queryKey: ['contacts-all'], queryFn: () => apiContacts({}) })
@@ -98,6 +100,32 @@ export function AppShell({ user }: { user: { email: string; displayName: string;
   useEffect(() => {
     setSelectedIds(new Set())
   }, [filter, debouncedQuery, sort])
+  // The list response carries full records (?details=1): seed every detail query
+  // so opening a contact paints from memory instead of waiting on a round-trip.
+  const listDetails = listQuery.data?.details
+  useEffect(() => {
+    if (!listDetails?.length) return
+    for (const contact of listDetails) {
+      const existing = queryClient.getQueryData<{ contact: Contact }>(['contact', contact.id])
+      if (!existing || existing.contact.updatedAt !== contact.updatedAt) {
+        queryClient.setQueryData(['contact', contact.id], { contact })
+      }
+    }
+  }, [listDetails, queryClient])
+  const prefetchContact = (id: string, shared: boolean) => {
+    void queryClient.prefetchQuery({
+      queryKey: ['contact', id],
+      queryFn: () => apiContact(id),
+      staleTime: 60_000,
+    })
+    if (!shared) {
+      void queryClient.prefetchQuery({
+        queryKey: ['contact-events', id],
+        queryFn: () => apiContactEvents(id),
+        staleTime: 30_000,
+      })
+    }
+  }
   const labels: Label[] = allQuery.data?.labels ?? listQuery.data?.labels ?? []
   const allCount = allQuery.data?.total ?? 0
   const trashCount = allQuery.data?.trashCount ?? 0
@@ -719,6 +747,9 @@ export function AppShell({ user }: { user: { email: string; displayName: string;
                     role="button"
                     tabIndex={0}
                     onClick={() => setSelectedId(c.id)}
+                    onPointerEnter={() => prefetchContact(c.id, Boolean(c.sharedBy))}
+                    onTouchStart={() => prefetchContact(c.id, Boolean(c.sharedBy))}
+                    onFocus={() => prefetchContact(c.id, Boolean(c.sharedBy))}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault()

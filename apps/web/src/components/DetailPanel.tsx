@@ -19,12 +19,14 @@ export function DetailPanel({
   const query = useQuery({
     queryKey: ['contact', contactId],
     queryFn: () => apiContact(contactId),
+    staleTime: 60_000,
   })
   const isShared = Boolean(query.data?.contact.sharedBy)
   const eventsQuery = useQuery({
     queryKey: ['contact-events', contactId],
     queryFn: () => apiContactEvents(contactId),
     enabled: Boolean(query.data) && !isShared,
+    staleTime: 30_000,
   })
   const starMutation = useMutation({
     mutationFn: (starred: boolean) => apiStarContact(contactId, starred),

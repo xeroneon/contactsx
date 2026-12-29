@@ -12,6 +12,7 @@ import dev.xeroneon.contactsx.data.AddressDto
 import dev.xeroneon.contactsx.data.ApiResult
 import dev.xeroneon.contactsx.data.ContactData
 import dev.xeroneon.contactsx.data.ContactDto
+import dev.xeroneon.contactsx.data.ContactEventDto
 import dev.xeroneon.contactsx.data.DateDto
 import dev.xeroneon.contactsx.data.EmailDto
 import dev.xeroneon.contactsx.data.PendingOp
@@ -67,6 +68,8 @@ class ContactsXController(private val app: ContactsXApplication) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val pendingOps = mutableListOf<PendingOp>()
     private val cachedDetails = LinkedHashMap<String, ContactDto>()
+    private val cachedEvents = LinkedHashMap<String, List<ContactEventDto>>()
+    private var detailRequestId = 0L
     private var flushing = false
 
     var bootState by mutableStateOf<BootState>(BootState.Checking)
@@ -294,6 +297,8 @@ class ContactsXController(private val app: ContactsXApplication) {
         cache.clear()
         PhotoCache.clear()
         cachedDetails.clear()
+        cachedEvents.clear()
+        detailRequestId++
         detailsStore.clear()
         user = null
         contacts = emptyList()
@@ -340,13 +345,37 @@ class ContactsXController(private val app: ContactsXApplication) {
     private fun cacheDetail(contact: ContactDto) {
         cachedDetails.remove(contact.id)
         cachedDetails[contact.id] = contact
-        while (cachedDetails.size > 300) {
+        while (cachedDetails.size > 500) {
             cachedDetails.remove(cachedDetails.keys.first())
         }
         persistDetails()
     }
 
+    /** Seed every detail carried by the list response; persists once for the whole batch. */
+    private fun cacheDetails(contacts: List<ContactDto>) {
+        if (contacts.isEmpty()) return
+        for (contact in contacts) {
+            cachedDetails.remove(contact.id)
+            cachedDetails[contact.id] = contact
+        }
+        while (cachedDetails.size > 500) {
+            cachedDetails.remove(cachedDetails.keys.first())
+        }
+        persistDetails()
+    }
+
+    fun cachedContactEvents(id: String): List<ContactEventDto>? = cachedEvents[id]
+
+    fun cacheContactEvents(id: String, events: List<ContactEventDto>) {
+        cachedEvents.remove(id)
+        cachedEvents[id] = events
+        while (cachedEvents.size > 100) {
+            cachedEvents.remove(cachedEvents.keys.first())
+        }
+    }
+
     private fun removeCachedDetail(id: String) {
+        cachedEvents.remove(id)
         if (cachedDetails.remove(id) != null) persistDetails()
     }
 
@@ -368,6 +397,7 @@ class ContactsXController(private val app: ContactsXApplication) {
                 total = res.value.total
                 offline = false
                 error = null
+                if (res.value.details.isNotEmpty()) cacheDetails(res.value.details)
                 cache.save(res.value)
                 if (pendingOps.isNotEmpty() && !flushing) {
                     val changed = flushPendingQueue(t)
@@ -420,46 +450,56 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     fun openContact(id: String) {
         val t = token ?: return
+        detailRequestId++
+        val requestId = detailRequestId
+        val cached = cachedDetails[id]
         if (!hasNetwork()) {
-            val cached = cachedDetails[id]
             if (cached != null) {
                 detail = cached
                 error = null
                 detailLoading = false
             } else {
                 error = "This contact isn't cached for offline viewing yet. Connect once and open it to cache it."
+                detailLoading = false
             }
             return
         }
-        scope.launch {
+        // Paint the cached record immediately, then refresh silently in the background.
+        if (cached != null) {
+            detail = cached
+            error = null
+            detailLoading = false
+        } else {
+            detail = null
             detailLoading = true
+        }
+        scope.launch {
             when (val res = api.getContact(origin, t, id)) {
                 is ApiResult.Ok -> {
+                    if (requestId != detailRequestId) return@launch
                     detail = res.value.contact
                     error = null
                     cacheDetail(res.value.contact)
                 }
                 is ApiResult.Err -> {
+                    if (requestId != detailRequestId) return@launch
                     if (res.status == 401) {
                         signOutLocal()
-                    } else if (res.network) {
-                        val cached = cachedDetails[id]
-                        if (cached != null) {
-                            detail = cached
-                            error = null
-                        } else {
-                            error = res.message
-                        }
+                        return@launch
+                    } else if (res.network && cached != null) {
+                        detail = cached
+                        error = null
                     } else {
                         error = res.message
                     }
                 }
             }
-            detailLoading = false
+            if (requestId == detailRequestId) detailLoading = false
         }
     }
 
     fun closeDetail() {
+        detailRequestId++
         detail = null
         detailLoading = false
     }
@@ -526,6 +566,7 @@ class ContactsXController(private val app: ContactsXApplication) {
                 }
                 cacheDetail(saved)
                 editor = null
+                detailRequestId++
                 detail = saved
                 scope.launch { loadContactsAsync() }
                 if (photoError != null) {
@@ -1195,6 +1236,6 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     companion object {
         const val DEFAULT_ORIGIN = "https://contacts.xeroneon.dev"
-        const val APP_VERSION = "1.7.0"
+        const val APP_VERSION = "1.8.0"
     }
 }

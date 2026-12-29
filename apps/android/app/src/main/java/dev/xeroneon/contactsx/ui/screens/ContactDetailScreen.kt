@@ -149,13 +149,16 @@ fun ContactDetailScreen(controller: ContactsXController) {
     }
 
     val readOnly = contact.sharedBy != null
-    var events by remember(contact.id) { mutableStateOf<List<ContactEventDto>?>(null) }
+    var events by remember(contact.id) { mutableStateOf(controller.cachedContactEvents(contact.id)) }
     var eventsError by remember(contact.id) { mutableStateOf(false) }
     LaunchedEffect(contact.id, readOnly, token) {
         if (!readOnly && token != null) {
             when (val res = controller.apiClient().getContactEvents(controller.origin, token, contact.id)) {
-                is ApiResult.Ok -> events = res.value.events
-                is ApiResult.Err -> eventsError = true
+                is ApiResult.Ok -> {
+                    controller.cacheContactEvents(contact.id, res.value.events)
+                    events = res.value.events
+                }
+                is ApiResult.Err -> if (events == null) eventsError = true
             }
         }
     }

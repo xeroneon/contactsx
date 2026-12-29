@@ -299,6 +299,8 @@ export const contactSummarySchema = z.object({
 
 export const contactsListDataSchema = z.object({
   contacts: z.array(contactSummarySchema),
+  /** Full records when the client asks for ?details=1 — makes opening a contact instant. */
+  details: z.array(contactSchema).optional(),
   total: z.number().int().nonnegative(),
   /** Label counts are included so clients can paint the sidebar without a second call. */
   labels: z.array(labelSchema),
