@@ -14,7 +14,12 @@ export type ParsedContact = {
   notes: string
   birthday: string
   anniversary: string
+  gender: string
+  phoneticGivenName: string
+  phoneticMiddleName: string
+  phoneticFamilyName: string
   starred: boolean
+  dates: Array<{ label: string; value: string }>
   emails: Array<{ label: string; value: string; primary: boolean }>
   phones: Array<{ label: string; value: string; primary: boolean }>
   addresses: Array<{
@@ -46,7 +51,12 @@ export function emptyContact(): ParsedContact {
     notes: '',
     birthday: '',
     anniversary: '',
+    gender: '',
+    phoneticGivenName: '',
+    phoneticMiddleName: '',
+    phoneticFamilyName: '',
     starred: false,
+    dates: [],
     emails: [],
     phones: [],
     addresses: [],
@@ -164,6 +174,7 @@ export function mergeParsedContacts(
     addresses: [...primary.addresses],
     urls: [...primary.urls],
     relations: [...primary.relations],
+    dates: [...primary.dates],
     labels: [...primary.labels],
   }
   const fill = (key: keyof ParsedContact) => {
@@ -185,6 +196,10 @@ export function mergeParsedContacts(
     'notes',
     'birthday',
     'anniversary',
+    'gender',
+    'phoneticGivenName',
+    'phoneticMiddleName',
+    'phoneticFamilyName',
   ]
   for (const key of stringKeys) fill(key)
   merged.starred = primary.starred || others.some((o) => o.starred)
@@ -234,6 +249,16 @@ export function mergeParsedContacts(
       if (!relSeen.has(key)) {
         relSeen.add(key)
         merged.relations.push(r)
+      }
+    }
+  }
+  const dateSeen = new Set(merged.dates.map((d) => `${d.label}|${d.value}`.toLowerCase()))
+  for (const o of others) {
+    for (const d of o.dates) {
+      const key = `${d.label}|${d.value}`.toLowerCase()
+      if (!dateSeen.has(key)) {
+        dateSeen.add(key)
+        merged.dates.push(d)
       }
     }
   }

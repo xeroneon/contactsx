@@ -30,14 +30,21 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +67,9 @@ fun ContactsListScreen(controller: ContactsXController) {
     val colors = LocalCt.current
     val grouped = remember(controller.contacts) { ContactRules.group(controller.contacts) }
     val token = controller.currentToken
+    var selectionMode by remember { mutableStateOf(false) }
+    var bulkLabelAdd by remember { mutableStateOf<Boolean?>(null) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -82,6 +92,28 @@ fun ContactsListScreen(controller: ContactsXController) {
                     )
                     Spacer(Modifier.width(6.dp))
                 }
+                if (controller.pendingCount > 0) {
+                    Text(
+                        "${controller.pendingCount} queued",
+                        color = colors.accentStrong,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                }
+                Text(
+                    if (selectionMode) "Cancel" else "Select",
+                    color = if (selectionMode) colors.textMuted else colors.accentStrong,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            selectionMode = !selectionMode
+                            controller.clearSelection()
+                        }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
                 IconButton(onClick = { controller.refresh() }) {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.textMuted)
                 }
@@ -121,6 +153,53 @@ fun ContactsListScreen(controller: ContactsXController) {
                     unfocusedPlaceholderColor = colors.textSubtle,
                 ),
             )
+
+            if (selectionMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${controller.selectedIds.size} selected",
+                        color = colors.text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "All",
+                        color = colors.accentStrong,
+                        fontSize = 13.sp,
+                        modifier = Modifier.clickable { controller.selectAllVisible() }.padding(vertical = 4.dp),
+                    )
+                    Text(
+                        "Label",
+                        color = colors.accentStrong,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable(enabled = controller.selectedIds.isNotEmpty() && !controller.bulkBusy) { bulkLabelAdd = true }
+                            .padding(vertical = 4.dp),
+                    )
+                    Text(
+                        "Unlabel",
+                        color = colors.textMuted,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable(enabled = controller.selectedIds.isNotEmpty() && !controller.bulkBusy) { bulkLabelAdd = false }
+                            .padding(vertical = 4.dp),
+                    )
+                    Text(
+                        if (controller.bulkBusy) "Working…" else "Delete",
+                        color = colors.danger,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable(enabled = controller.selectedIds.isNotEmpty() && !controller.bulkBusy) { confirmBulkDelete = true }
+                            .padding(vertical = 4.dp),
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier
@@ -244,6 +323,8 @@ fun ContactsListScreen(controller: ContactsXController) {
                                     contact = contact,
                                     controller = controller,
                                     token = token,
+                                    selectionMode = selectionMode,
+                                    selected = contact.id in controller.selectedIds,
                                 )
                             }
                         }
@@ -269,6 +350,37 @@ fun ContactsListScreen(controller: ContactsXController) {
             Text("New contact", color = colors.onAccent, fontWeight = FontWeight.SemiBold)
         }
     }
+
+    bulkLabelAdd?.let { add ->
+        BulkLabelDialog(add = add, controller = controller, onDismiss = { bulkLabelAdd = null })
+    }
+    if (confirmBulkDelete) {
+        AlertDialog(
+            onDismissRequest = { if (!controller.bulkBusy) confirmBulkDelete = false },
+            title = { Text("Move to trash?") },
+            text = {
+                Text(
+                    "${controller.selectedIds.size} contact(s) will be moved to Trash. You can restore them for 30 days.",
+                    color = colors.textMuted,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !controller.bulkBusy,
+                    onClick = {
+                        confirmBulkDelete = false
+                        controller.bulkDelete()
+                    },
+                ) { Text("Move to trash", color = colors.danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmBulkDelete = false }) { Text("Cancel") }
+            },
+            containerColor = colors.surface,
+            titleContentColor = colors.text,
+            textContentColor = colors.textMuted,
+        )
+    }
 }
 
 @Composable
@@ -293,18 +405,32 @@ private fun ContactRow(
     contact: ContactSummaryDto,
     controller: ContactsXController,
     token: String?,
+    selectionMode: Boolean,
+    selected: Boolean,
 ) {
     val colors = LocalCt.current
+    val shared = contact.sharedBy != null
+    val selectable = selectionMode && !shared
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(colors.surface)
-            .clickable { controller.openContact(contact.id) }
-            .padding(start = 10.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
+            .background(if (selectable && selected) colors.accentSoft else colors.surface)
+            .clickable {
+                if (selectionMode && !shared) controller.toggleSelected(contact.id)
+                else controller.openContact(contact.id)
+            }
+            .padding(start = if (selectable) 4.dp else 10.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selectable) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = { controller.toggleSelected(contact.id) },
+                colors = CheckboxDefaults.colors(checkedColor = colors.accent),
+            )
+        }
         CtAvatar(
             name = contact.displayName,
             photoKey = if (contact.hasPhoto) "photo|${contact.id}|${contact.photoUpdatedAt}" else null,
@@ -325,7 +451,7 @@ private fun ContactRow(
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                contact.displayName.ifBlank { "Unnamed contact" },
+                contact.displayName.ifBlank { "Unnamed contact" } + if (shared) " · shared" else "",
                 color = colors.text,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -353,13 +479,63 @@ private fun ContactRow(
             }
             Spacer(Modifier.width(4.dp))
         }
-        IconButton(onClick = { controller.toggleStarSummary(contact) }) {
-            Icon(
-                Icons.Default.Star,
-                contentDescription = if (contact.starred) "Unstar" else "Star",
-                tint = if (contact.starred) Color(0xFFFACC15) else colors.textSubtle,
-                modifier = Modifier.size(19.dp),
-            )
+        if (!selectionMode && !shared) {
+            IconButton(onClick = { controller.toggleStarSummary(contact) }) {
+                Icon(
+                    Icons.Default.Star,
+                    contentDescription = if (contact.starred) "Unstar" else "Star",
+                    tint = if (contact.starred) Color(0xFFFACC15) else colors.textSubtle,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun BulkLabelDialog(
+    add: Boolean,
+    controller: ContactsXController,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalCt.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (add) "Add label to selected" else "Remove label from selected") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (controller.labels.isEmpty()) {
+                    Text("No labels yet.", color = colors.textMuted, fontSize = 13.sp)
+                }
+                controller.labels.forEach { label ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                controller.bulkLabel(label.id, add)
+                                onDismiss()
+                            }
+                            .padding(vertical = 9.dp, horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(Color(ContactRules.parseHexColor(label.color))),
+                        )
+                        Text(label.name, color = colors.text, fontSize = 14.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = colors.accentStrong) }
+        },
+        containerColor = colors.surface,
+        titleContentColor = colors.text,
+        textContentColor = colors.textMuted,
+    )
 }

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import dev.xeroneon.contactsx.data.AddressInput
 import dev.xeroneon.contactsx.data.ContactDto
 import dev.xeroneon.contactsx.data.ContactInput
+import dev.xeroneon.contactsx.data.DateInput
 import dev.xeroneon.contactsx.data.EmailInput
 import dev.xeroneon.contactsx.data.PhoneInput
 import dev.xeroneon.contactsx.data.RelationInput
@@ -78,6 +79,7 @@ private data class AddressDraft(
 )
 private data class UrlDraft(val key: Int, val label: String, val value: String)
 private data class RelDraft(val key: Int, val label: String, val name: String)
+private data class DateDraft(val key: Int, val label: String, val value: String)
 
 @Composable
 fun ContactEditScreen(controller: ContactsXController) {
@@ -100,6 +102,10 @@ fun ContactEditScreen(controller: ContactsXController) {
     var department by remember(keyBase) { mutableStateOf(initial?.department ?: "") }
     var birthday by remember(keyBase) { mutableStateOf(initial?.birthday ?: "") }
     var anniversary by remember(keyBase) { mutableStateOf(initial?.anniversary ?: "") }
+    var gender by remember(keyBase) { mutableStateOf(initial?.gender ?: "") }
+    var phoneticGivenName by remember(keyBase) { mutableStateOf(initial?.phoneticGivenName ?: "") }
+    var phoneticMiddleName by remember(keyBase) { mutableStateOf(initial?.phoneticMiddleName ?: "") }
+    var phoneticFamilyName by remember(keyBase) { mutableStateOf(initial?.phoneticFamilyName ?: "") }
     var notes by remember(keyBase) { mutableStateOf(initial?.notes ?: "") }
     var starred by remember(keyBase) { mutableStateOf(initial?.starred ?: false) }
     val emails = remember(keyBase) {
@@ -137,6 +143,11 @@ fun ContactEditScreen(controller: ContactsXController) {
     val relations = remember(keyBase) {
         mutableStateListOf<RelDraft>().apply {
             addAll((initial?.relations ?: emptyList()).mapIndexed { i, r -> RelDraft(i + 1, r.label, r.name) })
+        }
+    }
+    val dates = remember(keyBase) {
+        mutableStateListOf<DateDraft>().apply {
+            addAll((initial?.dates ?: emptyList()).mapIndexed { i, d -> DateDraft(i + 1, d.label, d.value) })
         }
     }
     val selectedLabels = remember(keyBase) {
@@ -185,6 +196,10 @@ fun ContactEditScreen(controller: ContactsXController) {
             notes = notes.trim(),
             birthday = birthday.trim(),
             anniversary = anniversary.trim(),
+            gender = gender.trim(),
+            phoneticGivenName = phoneticGivenName.trim(),
+            phoneticMiddleName = phoneticMiddleName.trim(),
+            phoneticFamilyName = phoneticFamilyName.trim(),
             starred = starred,
             emails = emails
                 .filter { it.value.isNotBlank() }
@@ -231,6 +246,9 @@ fun ContactEditScreen(controller: ContactsXController) {
             },
             relations = relations.filter { it.name.isNotBlank() }.map {
                 RelationInput(it.label.trim().ifBlank { "relation" }, it.name.trim())
+            },
+            dates = dates.filter { it.value.isNotBlank() }.map {
+                DateInput(it.label.trim().ifBlank { "date" }, it.value.trim())
             },
             labelIds = selectedLabels.toList(),
         )
@@ -507,6 +525,43 @@ fun ContactEditScreen(controller: ContactsXController) {
             EditSection("Details") {
                 CtTextField(birthday, { birthday = it }, "Birthday", placeholder = "YYYY-MM-DD")
                 CtTextField(anniversary, { anniversary = it }, "Anniversary", placeholder = "YYYY-MM-DD")
+                CtTextField(gender, { gender = it }, "Gender (female / male / other)")
+                CtTextField(phoneticGivenName, { phoneticGivenName = it }, "Phonetic first name")
+                CtTextField(phoneticMiddleName, { phoneticMiddleName = it }, "Phonetic middle name")
+                CtTextField(phoneticFamilyName, { phoneticFamilyName = it }, "Phonetic last name")
+            }
+
+            EditSection("Other dates") {
+                dates.forEachIndexed { index, draft ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        CtTextField(
+                            draft.label,
+                            { dates[index] = draft.copy(label = it) },
+                            "Label",
+                            modifier = Modifier.width(100.dp),
+                        )
+                        CtTextField(
+                            draft.value,
+                            { dates[index] = draft.copy(value = it) },
+                            "YYYY-MM-DD",
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { dates.removeAt(index) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Remove date", tint = colors.textMuted)
+                        }
+                    }
+                }
+                TextButton(onClick = {
+                    keySeq += 1
+                    dates.add(DateDraft(keySeq, "date", ""))
+                }) {
+                    Icon(Icons.Default.Add, contentDescription = null, tint = colors.accentStrong)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add date", color = colors.accentStrong)
+                }
             }
 
             if (controller.labels.isNotEmpty()) {

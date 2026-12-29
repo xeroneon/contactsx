@@ -63,8 +63,15 @@ data class LabelDto(
     val id: String,
     val name: String,
     val color: String = "#14b8a6",
+    val shared: Boolean = false,
     val contactCount: Int = 0,
 )
+
+@Serializable
+data class DateDto(val id: String = "", val label: String = "date", val value: String = "")
+
+@Serializable
+data class DateInput(val label: String = "date", val value: String)
 
 @Serializable
 data class EmailDto(
@@ -124,6 +131,10 @@ data class ContactDto(
     val notes: String = "",
     val birthday: String = "",
     val anniversary: String = "",
+    val gender: String = "",
+    val phoneticGivenName: String = "",
+    val phoneticMiddleName: String = "",
+    val phoneticFamilyName: String = "",
     val starred: Boolean = false,
     val hasPhoto: Boolean = false,
     val photoUpdatedAt: String? = null,
@@ -132,7 +143,9 @@ data class ContactDto(
     val addresses: List<AddressDto> = emptyList(),
     val urls: List<UrlDto> = emptyList(),
     val relations: List<RelationDto> = emptyList(),
+    val dates: List<DateDto> = emptyList(),
     val labels: List<LabelDto> = emptyList(),
+    val sharedBy: String? = null,
     val createdAt: String = "",
     val updatedAt: String = "",
 )
@@ -150,6 +163,8 @@ data class ContactSummaryDto(
     val hasPhoto: Boolean = false,
     val photoUpdatedAt: String? = null,
     val labels: List<LabelDto> = emptyList(),
+    val useCount: Int = 0,
+    val sharedBy: String? = null,
     val updatedAt: String = "",
 )
 
@@ -201,12 +216,17 @@ data class ContactInput(
     val notes: String = "",
     val birthday: String = "",
     val anniversary: String = "",
+    val gender: String = "",
+    val phoneticGivenName: String = "",
+    val phoneticMiddleName: String = "",
+    val phoneticFamilyName: String = "",
     val starred: Boolean = false,
     val emails: List<EmailInput> = emptyList(),
     val phones: List<PhoneInput> = emptyList(),
     val addresses: List<AddressInput> = emptyList(),
     val urls: List<UrlInput> = emptyList(),
     val relations: List<RelationInput> = emptyList(),
+    val dates: List<DateInput> = emptyList(),
     val labelIds: List<String> = emptyList(),
 )
 
@@ -280,7 +300,22 @@ data class DuplicatesData(val groups: List<DuplicateGroupDto> = emptyList())
 data class MergeRequest(val primaryId: String, val mergeIds: List<String>)
 
 @Serializable
-data class LabelUpdateRequest(val name: String? = null, val color: String? = null)
+data class LabelUpdateRequest(val name: String? = null, val color: String? = null, val shared: Boolean? = null)
+
+@Serializable
+data class BulkRequest(val ids: List<String>, val action: String, val labelId: String? = null)
+
+@Serializable
+data class BulkData(val affected: Int = 0)
+
+@Serializable
+data class PendingOp(
+    val id: String,
+    val type: String,
+    val contactId: String? = null,
+    val input: ContactInput? = null,
+    val starred: Boolean? = null,
+)
 
 @Serializable
 data class ImportRequest(val format: String, val data: String)

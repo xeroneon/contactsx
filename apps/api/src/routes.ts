@@ -1,9 +1,13 @@
 import {
   ERROR_CODES,
+  adminCreateUserRequestSchema,
+  adminResetPasswordRequestSchema,
+  adminUpdateUserRequestSchema,
   apiTokenCreateRequestSchema,
   bulkContactsRequestSchema,
   contactInputSchema,
   contactSortSchema,
+  contactTouchRequestSchema,
   importPreviewRequestSchema,
   exportFormatSchema,
   importRequestSchema,
@@ -44,6 +48,8 @@ import {
   type ParsedContact,
 } from '@contactsx/core'
 import {
+  addContactEvent,
+  countContactsForUser,
   createApiToken,
   createContact,
   createLabel,
@@ -59,16 +65,23 @@ import {
   findLabelById,
   findUserByEmail,
   findUserByFeedToken,
+  findUserById,
+  getAccessibleContact,
+  getAccessibleContactPhoto,
   getContactById,
   getFeedToken,
   getContactPhoto,
   listContactsForUser,
+  listAccessibleContactsForUser,
+  listAllUsers,
   listApiTokensForUser,
+  listContactEvents,
   listLabelsForUser,
   listSessionsForUser,
   listTrashForUser,
   purgeContact,
   restoreContact,
+  revokeAllSessions,
   revokeApiToken,
   revokeOtherSessions,
   revokeSession,
@@ -77,8 +90,10 @@ import {
   setContactStarred,
   setFeedToken,
   toParsedContact,
+  touchContactsByEmail,
   updateContact,
   updateLabel,
+  updateUserAdmin,
   updateUserPassword,
   type ContactWrite,
   type Db,
@@ -110,6 +125,7 @@ import {
   serializeSession,
   serializeSummary,
   serializeTrashedSummary,
+  serializeUser,
 } from './serialize.ts'
 
 const DUMMY_PASSWORD_HASH = hashPassword('contactsx-timing-equalizer-not-a-real-password')
@@ -132,6 +148,10 @@ function toWrite(input: ContactInput, existing?: FullContact): ContactWrite {
     notes: text(input.notes),
     birthday: text(input.birthday),
     anniversary: text(input.anniversary),
+    gender: text(input.gender),
+    phoneticGivenName: text(input.phoneticGivenName),
+    phoneticMiddleName: text(input.phoneticMiddleName),
+    phoneticFamilyName: text(input.phoneticFamilyName),
     starred: input.starred ?? existing?.starred ?? false,
     emails: (input.emails ?? []).map((e) => ({
       label: text(e.label) || 'other',
@@ -159,6 +179,10 @@ function toWrite(input: ContactInput, existing?: FullContact): ContactWrite {
     relations: (input.relations ?? []).map((r) => ({
       label: text(r.label) || 'relation',
       name: text(r.name),
+    })),
+    dates: (input.dates ?? []).map((d) => ({
+      label: text(d.label) || 'date',
+      value: text(d.value),
     })),
     labelIds: input.labelIds ?? existing?.labels.map((l) => l.id) ?? [],
   }
@@ -189,6 +213,10 @@ function parsedToWrite(parsed: ParsedContact, labelIds: string[]): ContactWrite 
     notes: text(parsed.notes),
     birthday: text(parsed.birthday),
     anniversary: text(parsed.anniversary),
+    gender: text(parsed.gender),
+    phoneticGivenName: text(parsed.phoneticGivenName),
+    phoneticMiddleName: text(parsed.phoneticMiddleName),
+    phoneticFamilyName: text(parsed.phoneticFamilyName),
     starred: Boolean(parsed.starred),
     emails: parsed.emails.map((e, i) => ({
       label: e.label || 'other',
@@ -211,6 +239,7 @@ function parsedToWrite(parsed: ParsedContact, labelIds: string[]): ContactWrite 
     })),
     urls: parsed.urls.map((u) => ({ label: u.label || 'website', value: u.value.trim() })),
     relations: parsed.relations.map((r) => ({ label: r.label || 'relation', name: r.name })),
+    dates: parsed.dates.map((d) => ({ label: d.label || 'date', value: d.value })),
     labelIds,
   }
 }
@@ -255,6 +284,61 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
       retryAfterSeconds: decision.retryAfterSeconds,
     })
     return true
+  }
+
+  function logEvent(
+    ownerUserId: string,
+    contactId: string,
+    actorUserId: string,
+    action: string,
+    note = '',
+  ) {
+    addContactEvent(db, {
+      id: newId('evt'),
+      ownerUserId,
+      contactId,
+      actorUserId,
+      action,
+      note,
+      now: now(),
+    })
+  }
+
+  const ownerEmailCache = new Map<string, string>()
+  function ownerEmailOf(userId: string): string {
+    const cached = ownerEmailCache.get(userId)
+    if (cached !== undefined) return cached
+    const email = findUserById(db, userId)?.email ?? ''
+    ownerEmailCache.set(userId, email)
+    return email
+  }
+
+  function viewOpts(c: FullContact, viewerId: string): { sharedBy?: string } {
+    return c.userId === viewerId ? {} : { sharedBy: ownerEmailOf(c.userId) }
+  }
+
+  function adminAuth(req: FastifyRequest, reply: FastifyReply): AuthContext | null {
+    const ctx = requireAuth(req, reply, deps)
+    if (!ctx) return null
+    if (denyApiToken(ctx, reply)) return null
+    if (ctx.user.role !== 'admin') {
+      fail(reply, 403, ERROR_CODES.forbidden, 'Administrator access required.')
+      return null
+    }
+    return ctx
+  }
+
+  function adminUserView(user: User) {
+    const nowMs = now()
+    const activeSessions = listSessionsForUser(db, user.id).filter(
+      (s) => s.revokedAt === null && s.expiresAt > nowMs,
+    ).length
+    return {
+      ...serializeUser(user),
+      status: (user.status === 'disabled' ? 'disabled' : 'active') as 'active' | 'disabled',
+      sessionCount: activeSessions,
+      contactCount: countContactsForUser(db, user.id),
+    }
   }
 
   // ── Health ────────────────────────────────────────────────────────────────
@@ -481,6 +565,100 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return reply.send({ ok: true as const, data: { revoked: true as const } })
   })
 
+  // ── Admin: user management (session auth + admin role only) ────────────────
+  app.get('/api/v1/admin/users', async (req, reply) => {
+    const ctx = adminAuth(req, reply)
+    if (!ctx) return reply
+    const users = listAllUsers(db).map(adminUserView)
+    return reply.send({ ok: true as const, data: { users } })
+  })
+
+  app.post('/api/v1/admin/users', async (req, reply) => {
+    const ctx = adminAuth(req, reply)
+    if (!ctx) return reply
+    const parsed = parseBody(adminCreateUserRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid user request.', parsed.details)
+    const email = normalizeEmail(parsed.data.email)
+    if (!isValidEmail(email)) return fail(reply, 400, ERROR_CODES.validation, 'Enter a valid email address.')
+    const pwError = validatePassword(parsed.data.password)
+    if (pwError) return fail(reply, 400, ERROR_CODES.validation, pwError)
+    const displayName = (parsed.data.displayName?.trim() || displayNameFromEmail(email)).slice(0, 80)
+    const nameError = validateDisplayName(displayName)
+    if (nameError) return fail(reply, 400, ERROR_CODES.validation, nameError)
+    if (findUserByEmail(db, email)) {
+      return fail(reply, 409, ERROR_CODES.emailTaken, 'That email is already registered.')
+    }
+    const created = createUser(db, {
+      id: newId('usr'),
+      email,
+      displayName,
+      passwordHash: hashPassword(parsed.data.password),
+      role: parsed.data.role ?? 'user',
+      now: now(),
+    })
+    return reply.code(201).send({ ok: true as const, data: { user: adminUserView(created) } })
+  })
+
+  app.patch('/api/v1/admin/users/:id', async (req, reply) => {
+    const ctx = adminAuth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    const target = findUserById(db, id)
+    if (!target) return fail(reply, 404, ERROR_CODES.notFound, 'User not found.')
+    const parsed = parseBody(adminUpdateUserRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid user update.', parsed.details)
+    const nextStatus = parsed.data.status ?? (target.status === 'disabled' ? 'disabled' : 'active')
+    const nextRole = parsed.data.role ?? target.role
+    if (id === ctx.user.id && nextStatus === 'disabled') {
+      return fail(reply, 400, ERROR_CODES.validation, 'You cannot disable your own account.')
+    }
+    const activeAdmins = listAllUsers(db).filter(
+      (u) => u.role === 'admin' && u.status !== 'disabled',
+    ).length
+    if (
+      target.role === 'admin' &&
+      target.status !== 'disabled' &&
+      (nextRole !== 'admin' || nextStatus === 'disabled') &&
+      activeAdmins <= 1
+    ) {
+      return fail(reply, 400, ERROR_CODES.validation, 'At least one active administrator is required.')
+    }
+    const updated = updateUserAdmin(db, id, {
+      status: nextStatus,
+      role: nextRole,
+      ...(parsed.data.displayName !== undefined
+        ? { displayName: parsed.data.displayName.trim().slice(0, 80) || target.displayName }
+        : {}),
+    })
+    if (!updated) return fail(reply, 404, ERROR_CODES.notFound, 'User not found.')
+    if (nextStatus === 'disabled') revokeAllSessions(db, id, now())
+    return reply.send({ ok: true as const, data: { user: adminUserView(updated) } })
+  })
+
+  app.post('/api/v1/admin/users/:id/reset-password', async (req, reply) => {
+    const ctx = adminAuth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    const target = findUserById(db, id)
+    if (!target) return fail(reply, 404, ERROR_CODES.notFound, 'User not found.')
+    const parsed = parseBody(adminResetPasswordRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid password reset request.', parsed.details)
+    const pwError = validatePassword(parsed.data.newPassword)
+    if (pwError) return fail(reply, 400, ERROR_CODES.validation, pwError)
+    updateUserPassword(db, id, hashPassword(parsed.data.newPassword))
+    revokeAllSessions(db, id, now())
+    return reply.send({ ok: true as const, data: { user: adminUserView(findUserById(db, id)!) } })
+  })
+
+  app.post('/api/v1/admin/users/:id/revoke-sessions', async (req, reply) => {
+    const ctx = adminAuth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    if (!findUserById(db, id)) return fail(reply, 404, ERROR_CODES.notFound, 'User not found.')
+    const revoked = revokeAllSessions(db, id, now())
+    return reply.send({ ok: true as const, data: { revoked } })
+  })
+
   function feedUrl(token: string): string {
     return `${config.publicUrl}/api/v1/feed/calendar.ics?token=${encodeURIComponent(token)}`
   }
@@ -556,6 +734,10 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
         notes: '',
         birthday: '',
         anniversary: '',
+        gender: '',
+        phoneticGivenName: '',
+        phoneticMiddleName: '',
+        phoneticFamilyName: '',
         starred: false,
         emails: emailLower
           ? [{ label: 'other', value: email.trim(), primary: true }]
@@ -564,14 +746,31 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
         addresses: [],
         urls: [],
         relations: [],
+        dates: [],
         labelIds: [],
       },
       now(),
     )
+    logEvent(ctx.user.id, contact.id, ctx.user.id, 'created', 'Added from integration')
     return reply.code(201).send({
       ok: true as const,
       data: { contact: serializeContact(contact), created: true },
     })
+  })
+
+  app.post('/api/v1/contacts/touch', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const parsed = parseBody(contactTouchRequestSchema, req.body)
+    if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid touch request.', parsed.details)
+    const email = normalizeEmail(parsed.data.email)
+    if (!isValidEmail(email)) return fail(reply, 400, ERROR_CODES.validation, 'Invalid email address.')
+    const nowMs = now()
+    const touched = touchContactsByEmail(db, ctx.user.id, email, nowMs)
+    for (const row of touched) {
+      logEvent(ctx.user.id, row.id, ctx.user.id, 'used', 'Used in MailX autocomplete')
+    }
+    return reply.send({ ok: true as const, data: { updated: touched.length } })
   })
 
   app.get('/api/v1/contacts', async (req, reply) => {
@@ -585,12 +784,15 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!sortParsed.success) {
       return fail(reply, 400, ERROR_CODES.validation, 'sort must be name, first, last or company.')
     }
-    const contacts = sortedContacts(listContactsForUser(db, ctx.user.id, { q, labelId, starred }), sortParsed.data)
+    const contacts = sortedContacts(
+      listAccessibleContactsForUser(db, ctx.user.id, { q, labelId, starred }),
+      sortParsed.data,
+    )
     const labels = listLabelsForUser(db, ctx.user.id).map(serializeLabel)
     return reply.send({
       ok: true as const,
       data: {
-        contacts: contacts.map(serializeSummary),
+        contacts: contacts.map((c) => serializeSummary(c, viewOpts(c, ctx.user.id))),
         total: contacts.length,
         labels,
         trashCount: countTrashForUser(db, ctx.user.id),
@@ -605,6 +807,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid contact.', parsed.details)
     const write = toWrite(parsed.data)
     const contact = createContact(db, ctx.user.id, write, now())
+    logEvent(ctx.user.id, contact.id, ctx.user.id, 'created', 'Created contact')
     return reply.code(201).send({ ok: true as const, data: { contact: serializeContact(contact) } })
   })
 
@@ -642,15 +845,34 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     let affected = 0
     for (const id of unique) {
       let ok = false
-      if (action === 'delete') ok = deleteContact(db, ctx.user.id, id, nowMs)
-      else if (action === 'restore') ok = restoreContact(db, ctx.user.id, id, nowMs) != null
-      else if (action === 'purge') ok = purgeContact(db, ctx.user.id, id)
-      else if (action === 'label_add') {
+      const before = getContactById(db, ctx.user.id, id, { includeDeleted: true })
+      let eventAction = ''
+      let eventNote = ''
+      if (action === 'delete') {
+        ok = deleteContact(db, ctx.user.id, id, nowMs)
+        eventAction = 'deleted'
+        eventNote = 'Moved to trash'
+      } else if (action === 'restore') {
+        ok = restoreContact(db, ctx.user.id, id, nowMs) != null
+        eventAction = 'restored'
+        eventNote = 'Restored from trash'
+      } else if (action === 'purge') {
+        ok = purgeContact(db, ctx.user.id, id)
+        eventAction = 'purged'
+        eventNote = 'Permanently deleted'
+      } else if (action === 'label_add') {
         ok = setContactLabelMembership(db, ctx.user.id, id, labelId!, true, nowMs)
+        eventAction = 'label_added'
+        eventNote = `Added label ${labelId}`
       } else if (action === 'label_remove') {
         ok = setContactLabelMembership(db, ctx.user.id, id, labelId!, false, nowMs)
+        eventAction = 'label_removed'
+        eventNote = `Removed label ${labelId}`
       }
-      if (ok) affected++
+      if (ok) {
+        affected++
+        if (before && eventAction) logEvent(ctx.user.id, id, ctx.user.id, eventAction, eventNote)
+      }
     }
     return reply.send({ ok: true as const, data: { affected } })
   })
@@ -661,6 +883,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const { id } = req.params as { id: string }
     const restored = restoreContact(db, ctx.user.id, id, now())
     if (!restored) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found in trash.')
+    logEvent(ctx.user.id, id, ctx.user.id, 'restored', 'Restored from trash')
     return reply.send({ ok: true as const, data: { contact: serializeContact(restored) } })
   })
 
@@ -671,6 +894,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!purgeContact(db, ctx.user.id, id)) {
       return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found in trash.')
     }
+    logEvent(ctx.user.id, id, ctx.user.id, 'purged', 'Permanently deleted')
     return reply.send({ ok: true as const, data: { deleted: true as const } })
   })
 
@@ -678,9 +902,31 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const ctx = auth(req, reply)
     if (!ctx) return reply
     const { id } = req.params as { id: string }
-    const contact = getContactById(db, ctx.user.id, id)
-    if (!contact) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
-    return reply.send({ ok: true as const, data: { contact: serializeContact(contact) } })
+    const access = getAccessibleContact(db, ctx.user.id, id)
+    if (!access) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    return reply.send({
+      ok: true as const,
+      data: { contact: serializeContact(access.contact, viewOpts(access.contact, ctx.user.id)) },
+    })
+  })
+
+  app.get('/api/v1/contacts/:id/events', async (req, reply) => {
+    const ctx = auth(req, reply)
+    if (!ctx) return reply
+    const { id } = req.params as { id: string }
+    if (!getContactById(db, ctx.user.id, id, { includeDeleted: true })) {
+      return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    }
+    const events = listContactEvents(db, ctx.user.id, id).map((e) => ({
+      id: e.id,
+      contactId: e.contactId,
+      action: e.action,
+      note: e.note,
+      actorEmail: e.actorEmail,
+      actorName: e.actorName,
+      createdAt: iso(e.createdAt),
+    }))
+    return reply.send({ ok: true as const, data: { events } })
   })
 
   app.put('/api/v1/contacts/:id', async (req, reply) => {
@@ -691,8 +937,23 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!existing) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
     const parsed = parseBody(contactInputSchema, req.body)
     if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid contact.', parsed.details)
-    const updated = updateContact(db, ctx.user.id, id, toWrite(parsed.data, existing), now())
+    const write = toWrite(parsed.data, existing)
+    const updated = updateContact(db, ctx.user.id, id, write, now())
     if (!updated) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    const changed: string[] = []
+    if (existing.displayName !== updated.displayName) changed.push('name')
+    if (existing.notes !== updated.notes) changed.push('notes')
+    if (existing.birthday !== updated.birthday || existing.anniversary !== updated.anniversary) changed.push('dates')
+    if (existing.gender !== updated.gender) changed.push('gender')
+    if (existing.phoneticGivenName !== updated.phoneticGivenName || existing.phoneticMiddleName !== updated.phoneticMiddleName || existing.phoneticFamilyName !== updated.phoneticFamilyName) changed.push('phonetics')
+    if (JSON.stringify(existing.emails.map((e) => e.value)) !== JSON.stringify(updated.emails.map((e) => e.value))) changed.push('emails')
+    if (JSON.stringify(existing.phones.map((e) => e.value)) !== JSON.stringify(updated.phones.map((e) => e.value))) changed.push('phones')
+    if (JSON.stringify(existing.addresses) !== JSON.stringify(updated.addresses)) changed.push('addresses')
+    if (JSON.stringify(existing.urls) !== JSON.stringify(updated.urls)) changed.push('websites')
+    if (JSON.stringify(existing.relations) !== JSON.stringify(updated.relations)) changed.push('relations')
+    if (JSON.stringify(existing.dates) !== JSON.stringify(updated.dates)) changed.push('other dates')
+    if (JSON.stringify(existing.labels.map((l) => l.id).sort()) !== JSON.stringify(updated.labels.map((l) => l.id).sort())) changed.push('labels')
+    logEvent(ctx.user.id, id, ctx.user.id, 'updated', changed.length ? `Updated ${changed.join(', ')}` : 'Updated contact')
     return reply.send({ ok: true as const, data: { contact: serializeContact(updated) } })
   })
 
@@ -704,6 +965,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!parsed.ok) return fail(reply, 400, ERROR_CODES.validation, 'Invalid star request.', parsed.details)
     const updated = setContactStarred(db, ctx.user.id, id, parsed.data.starred, now())
     if (!updated) return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
+    logEvent(ctx.user.id, id, ctx.user.id, parsed.data.starred ? 'starred' : 'unstarred', parsed.data.starred ? 'Starred contact' : 'Unstarred contact')
     return reply.send({ ok: true as const, data: { contact: serializeContact(updated) } })
   })
 
@@ -714,6 +976,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     if (!deleteContact(db, ctx.user.id, id, now())) {
       return fail(reply, 404, ERROR_CODES.notFound, 'Contact not found.')
     }
+    logEvent(ctx.user.id, id, ctx.user.id, 'deleted', 'Moved to trash')
     return reply.send({ ok: true as const, data: { deleted: true as const } })
   })
 
@@ -755,7 +1018,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const ctx = auth(req, reply)
     if (!ctx) return reply
     const { id } = req.params as { id: string }
-    const photo = getContactPhoto(db, ctx.user.id, id)
+    const photo = getAccessibleContactPhoto(db, ctx.user.id, id)
     if (!photo) return fail(reply, 404, ERROR_CODES.notFound, 'No photo for this contact.')
     reply
       .header('Content-Type', photo.mime)
@@ -781,7 +1044,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
       .prepare('SELECT id FROM labels WHERE user_id = ? AND lower(name) = lower(?)')
       .get(ctx.user.id, parsed.data.name)
     if (existing) return fail(reply, 409, ERROR_CODES.conflict, 'A label with that name already exists.')
-    const label = createLabel(db, ctx.user.id, parsed.data.name, parsed.data.color, now())
+    const label = createLabel(db, ctx.user.id, parsed.data.name, parsed.data.color, now(), parsed.data.shared ?? false)
     const withCount = { ...label, contactCount: 0 }
     return reply.code(201).send({ ok: true as const, data: { label: serializeLabel(withCount) } })
   })
@@ -901,6 +1164,10 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     const nowMs = now()
     const updated = updateContact(db, ctx.user.id, primaryId, write, nowMs)
     for (const o of others) deleteContact(db, ctx.user.id, o.id, nowMs)
+    logEvent(ctx.user.id, primaryId, ctx.user.id, 'merged', `Merged ${others.length} duplicate${others.length === 1 ? '' : 's'} into this contact`)
+    for (const o of others) {
+      logEvent(ctx.user.id, o.id, ctx.user.id, 'merged_away', `Merged into ${updated?.displayName ?? primary.displayName}`)
+    }
     return reply.send({ ok: true as const, data: { contact: serializeContact(updated!) } })
   })
 
@@ -1040,12 +1307,14 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
           const updated = updateContact(db, ctx.user.id, match.id, write, nowMs)
           if (updated) {
             for (const e of updated.emails) byEmail.set(e.value.trim().toLowerCase(), updated)
+            logEvent(ctx.user.id, match.id, ctx.user.id, 'updated', 'Merged import data')
             merged++
           } else skipped++
         } else {
           const write = parsedToWrite(item, labelIds)
           const created = createContact(db, ctx.user.id, write, nowMs)
           for (const e of created.emails) byEmail.set(e.value.trim().toLowerCase(), created)
+          logEvent(ctx.user.id, created.id, ctx.user.id, 'created', 'Imported contact')
           imported++
         }
       } catch (err) {

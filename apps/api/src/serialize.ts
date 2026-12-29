@@ -66,11 +66,16 @@ export function serializeLabel(label: LabelWithCount): Label {
     id: label.id,
     name: label.name,
     color: label.color,
+    shared: label.shared,
     contactCount: label.contactCount,
   }
 }
 
-export function serializeContact(c: FullContact): Contact {
+function embeddedLabel(label: { id: string; name: string; color: string; shared: boolean }) {
+  return { id: label.id, name: label.name, color: label.color, shared: label.shared }
+}
+
+export function serializeContact(c: FullContact, opts: { sharedBy?: string } = {}): Contact {
   return {
     id: c.id,
     displayName: c.displayName,
@@ -86,6 +91,10 @@ export function serializeContact(c: FullContact): Contact {
     notes: c.notes,
     birthday: c.birthday,
     anniversary: c.anniversary,
+    gender: c.gender,
+    phoneticGivenName: c.phoneticGivenName,
+    phoneticMiddleName: c.phoneticMiddleName,
+    phoneticFamilyName: c.phoneticFamilyName,
     starred: c.starred,
     hasPhoto: c.hasPhoto,
     photoUpdatedAt: c.photoUpdatedAt == null ? null : iso(c.photoUpdatedAt),
@@ -94,7 +103,9 @@ export function serializeContact(c: FullContact): Contact {
     addresses: c.addresses,
     urls: c.urls,
     relations: c.relations,
-    labels: c.labels,
+    dates: c.dates,
+    labels: c.labels.map(embeddedLabel),
+    ...(opts.sharedBy ? { sharedBy: opts.sharedBy } : {}),
     createdAt: iso(c.createdAt),
     updatedAt: iso(c.updatedAt),
   }
@@ -107,7 +118,7 @@ export function serializeTrashedSummary(c: FullContact) {
   }
 }
 
-export function serializeSummary(c: FullContact): ContactSummary {
+export function serializeSummary(c: FullContact, opts: { sharedBy?: string } = {}): ContactSummary {
   const primaryEmail = c.emails.find((e) => e.primary)?.value ?? c.emails[0]?.value ?? ''
   const primaryPhone = c.phones.find((p) => p.primary)?.value ?? c.phones[0]?.value ?? ''
   return {
@@ -121,7 +132,9 @@ export function serializeSummary(c: FullContact): ContactSummary {
     starred: c.starred,
     hasPhoto: c.hasPhoto,
     photoUpdatedAt: c.photoUpdatedAt == null ? null : iso(c.photoUpdatedAt),
-    labels: c.labels,
+    labels: c.labels.map(embeddedLabel),
+    useCount: c.useCount,
+    ...(opts.sharedBy ? { sharedBy: opts.sharedBy } : {}),
     updatedAt: iso(c.updatedAt),
   }
 }

@@ -28,6 +28,7 @@ export type LabelRow = {
   userId: string
   name: string
   color: string
+  shared: boolean
   sort: number
   createdAt: number
 }
@@ -50,7 +51,13 @@ export type FullContact = {
   notes: string
   birthday: string
   anniversary: string
+  gender: string
+  phoneticGivenName: string
+  phoneticMiddleName: string
+  phoneticFamilyName: string
   starred: boolean
+  useCount: number
+  lastUsedAt: number | null
   hasPhoto: boolean
   photoUpdatedAt: number | null
   emails: Array<{ id: string; label: string; value: string; primary: boolean }>
@@ -67,7 +74,8 @@ export type FullContact = {
   }>
   urls: Array<{ id: string; label: string; value: string }>
   relations: Array<{ id: string; label: string; name: string }>
-  labels: Array<{ id: string; name: string; color: string }>
+  dates: Array<{ id: string; label: string; value: string }>
+  labels: Array<{ id: string; name: string; color: string; shared: boolean }>
   createdAt: number
   updatedAt: number
   deletedAt: number | null
@@ -87,6 +95,10 @@ export type ContactWrite = {
   notes: string
   birthday: string
   anniversary: string
+  gender: string
+  phoneticGivenName: string
+  phoneticMiddleName: string
+  phoneticFamilyName: string
   starred: boolean
   emails: Array<{ label: string; value: string; primary: boolean }>
   phones: Array<{ label: string; value: string; primary: boolean }>
@@ -101,6 +113,7 @@ export type ContactWrite = {
   }>
   urls: Array<{ label: string; value: string }>
   relations: Array<{ label: string; name: string }>
+  dates: Array<{ label: string; value: string }>
   labelIds: string[]
 }
 
@@ -354,6 +367,7 @@ function rowToLabel(row: Record<string, unknown>): LabelRow {
     userId: String(row.user_id),
     name: String(row.name),
     color: String(row.color),
+    shared: Number(row.shared) === 1,
     sort: Number(row.sort),
     createdAt: Number(row.created_at),
   }
@@ -384,6 +398,7 @@ export function createLabel(
   name: string,
   color: string | undefined,
   now: number,
+  shared = false,
 ): LabelRow {
   const id = newId('lbl')
   const maxSort = Number(
@@ -394,8 +409,8 @@ export function createLabel(
     ).m,
   )
   db.prepare(
-    `INSERT INTO labels (id, user_id, name, color, sort, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-  ).run(id, userId, name.trim(), color ?? labelColorFor(name), maxSort + 1, now)
+    `INSERT INTO labels (id, user_id, name, color, shared, sort, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, userId, name.trim(), color ?? labelColorFor(name), shared ? 1 : 0, maxSort + 1, now)
   return findLabelById(db, userId, id)!
 }
 
@@ -417,15 +432,17 @@ export function updateLabel(
   db: Db,
   userId: string,
   id: string,
-  patch: { name?: string; color?: string },
+  patch: { name?: string; color?: string; shared?: boolean },
 ): LabelRow | null {
   const existing = findLabelById(db, userId, id)
   if (!existing) return null
   const name = patch.name ?? existing.name
   const color = patch.color ?? existing.color
-  db.prepare('UPDATE labels SET name = ?, color = ? WHERE id = ? AND user_id = ?').run(
+  const shared = patch.shared ?? existing.shared
+  db.prepare('UPDATE labels SET name = ?, color = ?, shared = ? WHERE id = ? AND user_id = ?').run(
     name,
     color,
+    shared ? 1 : 0,
     id,
     userId,
   )
@@ -454,7 +471,13 @@ type ContactBaseRow = {
   notes: string
   birthday: string
   anniversary: string
+  gender: string
+  phonetic_given_name: string
+  phonetic_middle_name: string
+  phonetic_family_name: string
   starred: number
+  use_count: number
+  last_used_at: number | null
   created_at: number
   updated_at: number
   deleted_at: number | null
@@ -480,9 +503,12 @@ function hydrateContacts(db: Db, rows: ContactBaseRow[]): FullContact[] {
   const relations = db
     .prepare(`SELECT * FROM contact_relations WHERE contact_id IN (${placeholders}) ORDER BY sort`)
     .all(...ids) as Array<Record<string, unknown>>
+  const dates = db
+    .prepare(`SELECT * FROM contact_dates WHERE contact_id IN (${placeholders}) ORDER BY sort`)
+    .all(...ids) as Array<Record<string, unknown>>
   const labelRows = db
     .prepare(
-      `SELECT cl.contact_id, l.id, l.name, l.color FROM contact_labels cl
+      `SELECT cl.contact_id, l.id, l.name, l.color, l.shared FROM contact_labels cl
        JOIN labels l ON l.id = cl.label_id WHERE cl.contact_id IN (${placeholders})
        ORDER BY l.name COLLATE NOCASE`,
     )
@@ -530,10 +556,16 @@ function hydrateContacts(db: Db, rows: ContactBaseRow[]): FullContact[] {
     label: String(r.label),
     name: String(r.name),
   }))
+  const dateMap = group(dates, (r) => ({
+    id: String(r.id),
+    label: String(r.label),
+    value: String(r.value),
+  }))
   const labelMap = group(labelRows, (r) => ({
     id: String(r.id),
     name: String(r.name),
     color: String(r.color),
+    shared: Number(r.shared) === 1,
   }))
 
   return rows.map((r) => ({
@@ -552,7 +584,13 @@ function hydrateContacts(db: Db, rows: ContactBaseRow[]): FullContact[] {
     notes: r.notes,
     birthday: r.birthday,
     anniversary: r.anniversary,
+    gender: r.gender ?? '',
+    phoneticGivenName: r.phonetic_given_name ?? '',
+    phoneticMiddleName: r.phonetic_middle_name ?? '',
+    phoneticFamilyName: r.phonetic_family_name ?? '',
     starred: Number(r.starred) === 1,
+    useCount: Number(r.use_count ?? 0),
+    lastUsedAt: r.last_used_at == null ? null : Number(r.last_used_at),
     hasPhoto: r.photo_updated_at != null,
     photoUpdatedAt: r.photo_updated_at == null ? null : Number(r.photo_updated_at),
     emails: emailMap.get(r.id) ?? [],
@@ -560,6 +598,7 @@ function hydrateContacts(db: Db, rows: ContactBaseRow[]): FullContact[] {
     addresses: addrMap.get(r.id) ?? [],
     urls: urlMap.get(r.id) ?? [],
     relations: relMap.get(r.id) ?? [],
+    dates: dateMap.get(r.id) ?? [],
     labels: labelMap.get(r.id) ?? [],
     createdAt: Number(r.created_at),
     updatedAt: Number(r.updated_at),
@@ -664,6 +703,7 @@ function writeChildren(db: Db, contactId: string, input: ContactWrite): void {
   db.prepare('DELETE FROM contact_addresses WHERE contact_id = ?').run(contactId)
   db.prepare('DELETE FROM contact_urls WHERE contact_id = ?').run(contactId)
   db.prepare('DELETE FROM contact_relations WHERE contact_id = ?').run(contactId)
+  db.prepare('DELETE FROM contact_dates WHERE contact_id = ?').run(contactId)
   db.prepare('DELETE FROM contact_labels WHERE contact_id = ?').run(contactId)
 
   input.emails.forEach((e, i) => {
@@ -711,6 +751,15 @@ function writeChildren(db: Db, contactId: string, input: ContactWrite): void {
       i,
     )
   })
+  input.dates.forEach((d, i) => {
+    db.prepare('INSERT INTO contact_dates (id, contact_id, label, value, sort) VALUES (?, ?, ?, ?, ?)').run(
+      newId('dt'),
+      contactId,
+      d.label || 'date',
+      d.value,
+      i,
+    )
+  })
   for (const labelId of input.labelIds) {
     db.prepare('INSERT OR IGNORE INTO contact_labels (contact_id, label_id) VALUES (?, ?)').run(
       contactId,
@@ -732,8 +781,9 @@ export function createContact(
     db.prepare(
       `INSERT INTO contacts (id, user_id, prefix, given_name, middle_name, family_name, suffix,
         display_name, nickname, company, job_title, department, notes, birthday, anniversary,
+        gender, phonetic_given_name, phonetic_middle_name, phonetic_family_name,
         starred, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       userId,
@@ -750,6 +800,10 @@ export function createContact(
       input.notes,
       input.birthday,
       input.anniversary,
+      input.gender,
+      input.phoneticGivenName,
+      input.phoneticMiddleName,
+      input.phoneticFamilyName,
       input.starred ? 1 : 0,
       now,
       now,
@@ -775,7 +829,8 @@ export function updateContact(
     db.prepare(
       `UPDATE contacts SET prefix = ?, given_name = ?, middle_name = ?, family_name = ?, suffix = ?,
         display_name = ?, nickname = ?, company = ?, job_title = ?, department = ?, notes = ?,
-        birthday = ?, anniversary = ?, starred = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+        birthday = ?, anniversary = ?, gender = ?, phonetic_given_name = ?, phonetic_middle_name = ?,
+        phonetic_family_name = ?, starred = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
     ).run(
       input.prefix,
       input.givenName,
@@ -790,6 +845,10 @@ export function updateContact(
       input.notes,
       input.birthday,
       input.anniversary,
+      input.gender,
+      input.phoneticGivenName,
+      input.phoneticMiddleName,
+      input.phoneticFamilyName,
       input.starred ? 1 : 0,
       now,
       id,
@@ -984,7 +1043,12 @@ export function toParsedContact(c: FullContact): {
   notes: string
   birthday: string
   anniversary: string
+  gender: string
+  phoneticGivenName: string
+  phoneticMiddleName: string
+  phoneticFamilyName: string
   starred: boolean
+  dates: Array<{ label: string; value: string }>
   emails: Array<{ label: string; value: string; primary: boolean }>
   phones: Array<{ label: string; value: string; primary: boolean }>
   addresses: Array<{
@@ -1014,7 +1078,12 @@ export function toParsedContact(c: FullContact): {
     notes: c.notes,
     birthday: c.birthday,
     anniversary: c.anniversary,
+    gender: c.gender,
+    phoneticGivenName: c.phoneticGivenName,
+    phoneticMiddleName: c.phoneticMiddleName,
+    phoneticFamilyName: c.phoneticFamilyName,
     starred: c.starred,
+    dates: c.dates.map((d) => ({ label: d.label, value: d.value })),
     emails: c.emails.map((e) => ({ label: e.label, value: e.value, primary: e.primary })),
     phones: c.phones.map((p) => ({ label: p.label, value: p.value, primary: p.primary })),
     addresses: c.addresses.map((a) => ({
@@ -1030,4 +1099,203 @@ export function toParsedContact(c: FullContact): {
     relations: c.relations.map((r) => ({ label: r.label, name: r.name })),
     labels: c.labels.map((l) => l.name),
   }
+}
+
+// ── Shared family address book (accessible contacts) ─────────────────────────
+/** Own contacts plus contacts other users labelled with a shared label. */
+export function listAccessibleContactsForUser(
+  db: Db,
+  userId: string,
+  opts: { q?: string; labelId?: string; starred?: boolean } = {},
+): FullContact[] {
+  const own = listContactsForUser(db, userId, opts)
+  const where: string[] = [
+    'c.user_id != ?',
+    'c.deleted_at IS NULL',
+    `EXISTS (SELECT 1 FROM contact_labels cl JOIN labels l ON l.id = cl.label_id
+       WHERE cl.contact_id = c.id AND l.user_id = c.user_id AND l.shared = 1)`,
+  ]
+  const params: unknown[] = [userId]
+  const q = opts.q?.trim()
+  if (q) {
+    const tokens = q
+      .split(/\s+/)
+      .map((t) => t.replace(/["*]/g, ''))
+      .filter(Boolean)
+    if (tokens.length === 0) return own
+    const match = tokens.map((t) => `"${t}"*`).join(' AND ')
+    where.push(`c.id IN (SELECT contact_id FROM contacts_fts WHERE contacts_fts MATCH ?)`)
+    params.push(match)
+  }
+  if (opts.labelId) {
+    where.push(`c.id IN (SELECT contact_id FROM contact_labels WHERE label_id = ?)`)
+    params.push(opts.labelId)
+  }
+  if (opts.starred) where.push('c.starred = 1')
+  const rows = db
+    .prepare(`${BASE_SELECT} WHERE ${where.join(' AND ')}`)
+    .all(...params) as ContactBaseRow[]
+  return [...own, ...hydrateContacts(db, rows)]
+}
+
+/** Contact readable by viewer: own contact or one labeled with a shared label. */
+export function getAccessibleContact(
+  db: Db,
+  viewerId: string,
+  id: string,
+): { contact: FullContact; ownerId: string } | null {
+  const row = db.prepare('SELECT user_id FROM contacts WHERE id = ? AND deleted_at IS NULL').get(id) as
+    | { user_id: string }
+    | undefined
+  if (!row) return null
+  if (row.user_id !== viewerId) {
+    const shared = db
+      .prepare(
+        `SELECT 1 AS ok FROM contact_labels cl JOIN labels l ON l.id = cl.label_id AND l.user_id = ?
+         WHERE cl.contact_id = ? AND l.shared = 1 LIMIT 1`,
+      )
+      .get(row.user_id, id) as { ok: number } | undefined
+    if (!shared) return null
+  }
+  const contact = getContactById(db, row.user_id, id)
+  return contact ? { contact, ownerId: row.user_id } : null
+}
+
+export function getAccessibleContactPhoto(
+  db: Db,
+  viewerId: string,
+  contactId: string,
+): { mime: string; bytes: Buffer } | null {
+  if (!getAccessibleContact(db, viewerId, contactId)) return null
+  const row = db
+    .prepare('SELECT mime, bytes FROM contact_photos WHERE contact_id = ?')
+    .get(contactId) as { mime: string; bytes: Buffer } | undefined
+  return row ? { mime: row.mime, bytes: row.bytes } : null
+}
+
+// ── Admin user management ────────────────────────────────────────────────────
+export function listAllUsers(db: Db): User[] {
+  const rows = db.prepare('SELECT * FROM users ORDER BY created_at ASC').all() as Array<Record<string, unknown>>
+  return rows.map(rowToUser)
+}
+
+export function updateUserAdmin(
+  db: Db,
+  userId: string,
+  patch: { status?: 'active' | 'disabled'; role?: 'admin' | 'user'; displayName?: string },
+): User | null {
+  const existing = findUserById(db, userId)
+  if (!existing) return null
+  db.prepare('UPDATE users SET status = ?, role = ?, display_name = ? WHERE id = ?').run(
+    patch.status ?? existing.status,
+    patch.role ?? existing.role,
+    patch.displayName ?? existing.displayName,
+    userId,
+  )
+  return findUserById(db, userId)
+}
+
+export function countContactsForUser(db: Db, userId: string): number {
+  return Number(
+    (
+      db
+        .prepare('SELECT COUNT(*) AS n FROM contacts WHERE user_id = ? AND deleted_at IS NULL')
+        .get(userId) as { n: number }
+    ).n,
+  )
+}
+
+export function revokeAllSessions(db: Db, userId: string, now: number): number {
+  const result = db
+    .prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+    .run(now, userId)
+  return result.changes
+}
+
+// ── Audit trail + usage counter (M7 / Phase 3) ──────────────────────────────
+export type ContactEventRow = {
+  id: string
+  contactId: string
+  action: string
+  note: string
+  actorEmail: string
+  actorName: string
+  createdAt: number
+}
+
+export function addContactEvent(
+  db: Db,
+  input: {
+    id: string
+    ownerUserId: string
+    contactId: string
+    actorUserId: string
+    action: string
+    note?: string
+    now: number
+  },
+): void {
+  db.prepare(
+    `INSERT INTO contact_events (id, owner_user_id, contact_id, actor_user_id, action, note, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    input.id,
+    input.ownerUserId,
+    input.contactId,
+    input.actorUserId,
+    input.action,
+    input.note ?? '',
+    input.now,
+  )
+}
+
+export function listContactEvents(
+  db: Db,
+  ownerUserId: string,
+  contactId: string,
+  limit = 50,
+): ContactEventRow[] {
+  const rows = db
+    .prepare(
+      `SELECT e.id, e.contact_id, e.action, e.note, e.created_at, e.actor_user_id,
+              COALESCE(u.email, '') AS actor_email, COALESCE(u.display_name, '') AS actor_name
+       FROM contact_events e LEFT JOIN users u ON u.id = e.actor_user_id
+       WHERE e.owner_user_id = ? AND e.contact_id = ? AND e.action != 'used'
+       ORDER BY e.created_at DESC, e.id DESC LIMIT ?`,
+    )
+    .all(ownerUserId, contactId, limit) as Array<Record<string, unknown>>
+  return rows.map((r) => ({
+    id: String(r.id),
+    contactId: String(r.contact_id),
+    action: String(r.action),
+    note: String(r.note ?? ''),
+    actorEmail: String(r.actor_email ?? ''),
+    actorName: String(r.actor_name ?? ''),
+    createdAt: Number(r.created_at),
+  }))
+}
+
+/** Increment use_count for owning contacts matching an email (MailX autocomplete ranking). */
+export function touchContactsByEmail(
+  db: Db,
+  ownerUserId: string,
+  emailLower: string,
+  now: number,
+): Array<{ id: string; displayName: string }> {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT c.id, c.display_name FROM contacts c
+       JOIN contact_emails e ON e.contact_id = c.id
+       WHERE c.user_id = ? AND c.deleted_at IS NULL AND lower(e.value) = ?`,
+    )
+    .all(ownerUserId, emailLower) as Array<{ id: string; display_name: string }>
+  const tx = db.transaction(() => {
+    for (const row of rows) {
+      db.prepare(
+        'UPDATE contacts SET use_count = use_count + 1, last_used_at = ? WHERE id = ? AND user_id = ?',
+      ).run(now, row.id, ownerUserId)
+    }
+  })
+  tx()
+  return rows.map((r) => ({ id: r.id, displayName: r.display_name }))
 }

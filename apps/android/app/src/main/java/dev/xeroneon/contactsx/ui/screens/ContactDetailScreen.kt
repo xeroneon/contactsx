@@ -137,21 +137,26 @@ fun ContactDetailScreen(controller: ContactsXController) {
             }
             Text("Contact", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { controller.toggleStarContact(contact) }) {
-                Icon(
-                    Icons.Default.Star,
-                    contentDescription = if (contact.starred) "Unstar" else "Star",
-                    tint = if (contact.starred) Color(0xFFFACC15) else colors.textMuted,
-                )
+            val readOnly = contact.sharedBy != null
+            if (!readOnly) {
+                IconButton(onClick = { controller.toggleStarContact(contact) }) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = if (contact.starred) "Unstar" else "Star",
+                        tint = if (contact.starred) Color(0xFFFACC15) else colors.textMuted,
+                    )
+                }
             }
             IconButton(onClick = { shareContact() }) {
                 Icon(Icons.Default.Share, contentDescription = "Share contact", tint = colors.textMuted)
             }
-            IconButton(onClick = { controller.startEdit(contact) }) {
-                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = colors.textMuted)
-            }
-            IconButton(onClick = { confirmDelete = true }) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.textMuted)
+            if (!readOnly) {
+                IconButton(onClick = { controller.startEdit(contact) }) {
+                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = colors.textMuted)
+                }
+                IconButton(onClick = { confirmDelete = true }) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.textMuted)
+                }
             }
         }
 
@@ -164,6 +169,13 @@ fun ContactDetailScreen(controller: ContactsXController) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             actionError?.let { CtErrorBanner(it) }
+            contact.sharedBy?.let { owner ->
+                Text(
+                    "Shared by $owner — read only",
+                    color = colors.textMuted,
+                    fontSize = 12.5.sp,
+                )
+            }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -289,12 +301,17 @@ fun ContactDetailScreen(controller: ContactsXController) {
                     }
                 }
             }
-            if (contact.birthday.isNotBlank() || contact.anniversary.isNotBlank() || contact.nickname.isNotBlank()) {
+            if (contact.birthday.isNotBlank() || contact.anniversary.isNotBlank() || contact.nickname.isNotBlank() || contact.dates.isNotEmpty() || contact.gender.isNotBlank() || contact.phoneticGivenName.isNotBlank() || contact.phoneticFamilyName.isNotBlank()) {
                 CtSectionCard("Details") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (contact.birthday.isNotBlank()) DetailText(contact.birthday, "Birthday")
                         if (contact.anniversary.isNotBlank()) DetailText(contact.anniversary, "Anniversary")
                         if (contact.nickname.isNotBlank()) DetailText(contact.nickname, "Nickname")
+                        contact.dates.forEach { d -> DetailText(d.value, d.label) }
+                        if (contact.gender.isNotBlank()) DetailText(contact.gender, "Gender")
+                        val phonetics = listOf(contact.phoneticGivenName, contact.phoneticMiddleName, contact.phoneticFamilyName)
+                            .filter { it.isNotBlank() }.joinToString(" ")
+                        if (phonetics.isNotBlank()) DetailText(phonetics, "Phonetic")
                     }
                 }
             }

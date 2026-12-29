@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Contact } from '~/lib/api'
-import { ApiError, apiContact, apiDeleteContact, apiStarContact, photoUrl } from '~/lib/api'
+import { ApiError, apiContact, apiContactEvents, apiDeleteContact, apiStarContact, photoUrl } from '~/lib/api'
 import { avatarColor, contactSubtitle, initialsOf } from '~/lib/format'
 import { IconCake, IconClose, IconEdit, IconGlobe, IconLink, IconMail, IconNote, IconPhone, IconPin, IconStar, IconTrash, IconUsers } from './Icons'
 
@@ -19,6 +19,12 @@ export function DetailPanel({
   const query = useQuery({
     queryKey: ['contact', contactId],
     queryFn: () => apiContact(contactId),
+  })
+  const isShared = Boolean(query.data?.contact.sharedBy)
+  const eventsQuery = useQuery({
+    queryKey: ['contact-events', contactId],
+    queryFn: () => apiContactEvents(contactId),
+    enabled: Boolean(query.data) && !isShared,
   })
   const starMutation = useMutation({
     mutationFn: (starred: boolean) => apiStarContact(contactId, starred),
@@ -71,30 +77,32 @@ export function DetailPanel({
         <button type="button" className="ct-icon-btn ct-detail-back" aria-label="Back to list" onClick={onClose}>
           <IconClose />
         </button>
-        <div className="ct-detail-actions">
-          <button
-            type="button"
-            className={`ct-icon-btn ${c.starred ? 'is-starred' : ''}`}
-            aria-label={c.starred ? 'Unstar contact' : 'Star contact'}
-            aria-pressed={c.starred}
-            onClick={() => starMutation.mutate(!c.starred)}
-          >
-            <IconStar filled={c.starred} />
-          </button>
-          <button type="button" className="ct-btn ct-btn-sm" onClick={() => onEdit(c)}>
-            <IconEdit width={15} height={15} /> Edit
-          </button>
-          <button
-            type="button"
-            className="ct-icon-btn ct-danger-icon"
-            aria-label="Delete contact"
-            onClick={() => {
-              if (window.confirm(`Delete ${c.displayName}?`)) deleteMutation.mutate()
-            }}
-          >
-            <IconTrash />
-          </button>
-        </div>
+        {!c.sharedBy && (
+          <div className="ct-detail-actions">
+            <button
+              type="button"
+              className={`ct-icon-btn ${c.starred ? 'is-starred' : ''}`}
+              aria-label={c.starred ? 'Unstar contact' : 'Star contact'}
+              aria-pressed={c.starred}
+              onClick={() => starMutation.mutate(!c.starred)}
+            >
+              <IconStar filled={c.starred} />
+            </button>
+            <button type="button" className="ct-btn ct-btn-sm" onClick={() => onEdit(c)}>
+              <IconEdit width={15} height={15} /> Edit
+            </button>
+            <button
+              type="button"
+              className="ct-icon-btn ct-danger-icon"
+              aria-label="Delete contact"
+              onClick={() => {
+                if (window.confirm(`Delete ${c.displayName}?`)) deleteMutation.mutate()
+              }}
+            >
+              <IconTrash />
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="ct-detail-scroll">
@@ -107,6 +115,21 @@ export function DetailPanel({
             <p className="ct-detail-role">
               {[c.jobTitle, c.company].filter(Boolean).join(', ')}
               {c.department ? ` · ${c.department}` : ''}
+            </p>
+          )}
+          {c.sharedBy && (
+            <p className="ct-notice">Shared by {c.sharedBy} — read only</p>
+          )}
+          {(c.gender || c.phoneticGivenName || c.phoneticMiddleName || c.phoneticFamilyName) && (
+            <p className="ct-muted">
+              {[
+                c.gender ? `Gender: ${c.gender}` : '',
+                [c.phoneticGivenName, c.phoneticMiddleName, c.phoneticFamilyName].filter(Boolean).length
+                  ? `Phonetic: ${[c.phoneticGivenName, c.phoneticMiddleName, c.phoneticFamilyName].filter(Boolean).join(' ')}`
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </p>
           )}
           {c.labels.length > 0 && (
@@ -185,7 +208,7 @@ export function DetailPanel({
             ))}
           </section>
         )}
-        {(c.birthday || c.anniversary) && (
+        {(c.birthday || c.anniversary || c.dates.length > 0) && (
           <section className="ct-detail-section">
             <h3><IconCake width={15} height={15} /> Dates</h3>
             {c.birthday && (
@@ -200,6 +223,12 @@ export function DetailPanel({
                 <span className="ct-tag">anniversary</span>
               </div>
             )}
+            {c.dates.map((d) => (
+              <div className="ct-detail-row" key={d.id}>
+                <span>{d.value}</span>
+                <span className="ct-tag">{d.label}</span>
+              </div>
+            ))}
           </section>
         )}
         {c.notes && (
@@ -210,6 +239,30 @@ export function DetailPanel({
         )}
         {c.nickname && (
           <p className="ct-muted">Nickname: {c.nickname}</p>
+        )}
+        {!c.sharedBy && (
+          <section className="ct-detail-section ct-activity">
+            <h3><IconNote width={15} height={15} /> Activity</h3>
+            {eventsQuery.isPending && <p className="ct-muted">Loading activity…</p>}
+            {eventsQuery.isError && <p className="ct-muted">Could not load activity.</p>}
+            {(eventsQuery.data?.events ?? []).map((ev) => (
+              <div className="ct-detail-row" key={ev.id}>
+                <span>{ev.note || ev.action}</span>
+                <span className="ct-tag">
+                  {ev.actorName || ev.actorEmail || 'system'} ·{' '}
+                  {new Date(ev.createdAt).toLocaleString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              </div>
+            ))}
+            {eventsQuery.data && eventsQuery.data.events.length === 0 && (
+              <p className="ct-muted">No activity recorded yet.</p>
+            )}
+          </section>
         )}
       </div>
     </aside>

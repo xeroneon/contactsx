@@ -165,3 +165,51 @@ describe('parseMappedCsv', () => {
     expect(contacts[0]!.emails.map((e) => e.value)).toEqual(['bob@x.org', 'bob2@x.org'])
   })
 })
+
+describe('contact fields: gender, phonetics, other dates', () => {
+  it('round-trips vCard phonetic names, gender and custom dates', () => {
+    const vcard = [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      'FN:Ada Lovelace',
+      'N:Lovelace;Ada;;;',
+      'GENDER:female',
+      'X-PHONETIC-FIRST-NAME:Eida',
+      'X-PHONETIC-MIDDLE-NAME:Mid',
+      'X-PHONETIC-LAST-NAME:Loveless',
+      'X-OTHER-DATE;LABEL=Met:2020-02-03',
+      'EMAIL:ada@example.org',
+      'END:VCARD',
+    ].join('\r\n')
+    const parsed = parseVcards(vcard)[0]!
+    expect(parsed.gender).toBe('female')
+    expect(parsed.phoneticGivenName).toBe('Eida')
+    expect(parsed.phoneticMiddleName).toBe('Mid')
+    expect(parsed.phoneticFamilyName).toBe('Loveless')
+    expect(parsed.dates).toEqual([{ label: 'Met', value: '2020-02-03' }])
+    const round = parseVcards(toVcard(parsed))[0]!
+    expect(round.gender).toBe('female')
+    expect(round.phoneticGivenName).toBe('Eida')
+    expect(round.dates).toEqual([{ label: 'Met', value: '2020-02-03' }])
+  })
+
+  it('parses and exports the new Google CSV columns', () => {
+    const csv = [
+      'First Name,Last Name,Gender,Phonetic First Name,Phonetic Middle Name,Phonetic Last Name,Event 1 - Label,Event 1 - Value,Birthday',
+      'Grace,Hopper,female,Greis,,Hoper,Met,1951-01-01,1906-12-09',
+    ].join('\n')
+    const parsed = parseGoogleCsv(csv)[0]!
+    expect(parsed.gender).toBe('female')
+    expect(parsed.phoneticGivenName).toBe('Greis')
+    expect(parsed.phoneticFamilyName).toBe('Hoper')
+    expect(parsed.dates).toEqual([{ label: 'Met', value: '1951-01-01' }])
+    const exported = toGoogleCsv([{ ...parsed, id: 'cnt_x' }])
+    expect(exported).toContain('Gender,Phonetic First Name,Phonetic Middle Name,Phonetic Last Name')
+    expect(exported).toContain('Event 1 - Label,Event 1 - Value')
+    expect(exported).toContain(',female,Greis,,Hoper,')
+    expect(exported).toContain(',Met,1951-01-01')
+    const again = parseGoogleCsv(exported)[0]!
+    expect(again.gender).toBe('female')
+    expect(again.dates).toEqual([{ label: 'Met', value: '1951-01-01' }])
+  })
+})

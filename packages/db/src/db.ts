@@ -18,6 +18,13 @@ export function bootstrap(db: Db): void {
   // Additive column migrations (new DBs already get these from SCHEMA_SQL).
   ensureColumn(db, 'contacts', 'deleted_at', 'INTEGER')
   ensureColumn(db, 'users', 'feed_token', 'TEXT')
+  ensureColumn(db, 'contacts', 'gender', "TEXT NOT NULL DEFAULT ''")
+  ensureColumn(db, 'contacts', 'phonetic_given_name', "TEXT NOT NULL DEFAULT ''")
+  ensureColumn(db, 'contacts', 'phonetic_middle_name', "TEXT NOT NULL DEFAULT ''")
+  ensureColumn(db, 'contacts', 'phonetic_family_name', "TEXT NOT NULL DEFAULT ''")
+  ensureColumn(db, 'contacts', 'use_count', 'INTEGER NOT NULL DEFAULT 0')
+  ensureColumn(db, 'contacts', 'last_used_at', 'INTEGER')
+  ensureColumn(db, 'labels', 'shared', 'INTEGER NOT NULL DEFAULT 0')
   db.exec('CREATE INDEX IF NOT EXISTS idx_contacts_user_deleted ON contacts(user_id, deleted_at)')
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_feed_token ON users(feed_token)')
 }

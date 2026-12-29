@@ -1442,6 +1442,29 @@ a:hover {
   background: transparent;
   cursor: pointer;
 }
+/* Shared labels + activity */
+.ct-share-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--ct-text-muted);
+  white-space: nowrap;
+}
+.ct-share-check input {
+  accent-color: var(--ct-accent);
+}
+.ct-tag.is-danger {
+  color: var(--ct-danger);
+  border-color: color-mix(in srgb, var(--ct-danger) 40%, transparent);
+}
+.ct-activity .ct-detail-row {
+  align-items: flex-start;
+  gap: 8px;
+}
+.ct-label-edit {
+  flex-wrap: wrap;
+}
 /* Custom CSV import mapping */
 .ct-import-mapping {
   display: flex;

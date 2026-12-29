@@ -8,6 +8,7 @@ import dev.xeroneon.contactsx.auth.AppPrefs
 import dev.xeroneon.contactsx.auth.TokenStore
 import dev.xeroneon.contactsx.data.ApiClient
 import dev.xeroneon.contactsx.data.OfflineCacheStore
+import dev.xeroneon.contactsx.data.OfflineQueueStore
 
 data class SharedPayload(val text: String, val mimeType: String?)
 
@@ -23,6 +24,8 @@ class ContactsXApplication : Application() {
         private set
     lateinit var cache: OfflineCacheStore
         private set
+    lateinit var queue: OfflineQueueStore
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -30,5 +33,6 @@ class ContactsXApplication : Application() {
         tokens = TokenStore(this)
         api = ApiClient()
         cache = OfflineCacheStore(this)
+        queue = OfflineQueueStore(this)
     }
 }

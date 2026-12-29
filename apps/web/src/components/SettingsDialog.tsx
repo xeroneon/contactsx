@@ -2,6 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import {
   ApiError,
+  apiAdminCreateUser,
+  apiAdminResetPassword,
+  apiAdminRevokeSessions,
+  apiAdminUpdateUser,
+  apiAdminUsers,
   apiCalendarFeed,
   apiChangePassword,
   apiCreateToken,
@@ -27,9 +32,77 @@ function formatWhen(iso: string): string {
   return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
-export function SettingsDialog({ email, onClose }: { email: string; onClose: () => void }) {
+export function SettingsDialog({
+  email,
+  role,
+  onClose,
+}: {
+  email: string
+  role: 'admin' | 'user'
+  onClose: () => void
+}) {
   const queryClient = useQueryClient()
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: apiSessions })
+  const adminUsers = useQuery({
+    queryKey: ['admin-users'],
+    queryFn: apiAdminUsers,
+    enabled: role === 'admin',
+  })
+  const [adminEmail, setAdminEmail] = useState('')
+  const [adminName, setAdminName] = useState('')
+  const [adminPassword, setAdminPassword] = useState('')
+  const [adminRole, setAdminRole] = useState<'admin' | 'user'>('user')
+  const [adminError, setAdminError] = useState<string | null>(null)
+  const [adminNotice, setAdminNotice] = useState<string | null>(null)
+  const createUserMutation = useMutation({
+    mutationFn: () =>
+      apiAdminCreateUser({
+        email: adminEmail.trim(),
+        password: adminPassword,
+        role: adminRole,
+        ...(adminName.trim() ? { displayName: adminName.trim() } : {}),
+      }),
+    onSuccess: (data) => {
+      setAdminEmail('')
+      setAdminName('')
+      setAdminPassword('')
+      setAdminRole('user')
+      setAdminError(null)
+      setAdminNotice(`Created ${data.user.email}.`)
+      return queryClient.invalidateQueries({ queryKey: ['admin-users'] })
+    },
+    onError: (err) => setAdminError(err instanceof ApiError ? err.message : 'Could not create user.'),
+  })
+  const updateUserMutation = useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: { status?: 'active' | 'disabled'; role?: 'admin' | 'user' } }) =>
+      apiAdminUpdateUser(id, patch),
+    onSuccess: async () => {
+      setAdminError(null)
+      setAdminNotice('User updated.')
+      await queryClient.invalidateQueries({ queryKey: ['admin-users'] })
+    },
+    onError: (err) => setAdminError(err instanceof ApiError ? err.message : 'Could not update user.'),
+  })
+  const resetUserPasswordMutation = useMutation({
+    mutationFn: ({ id, newPassword }: { id: string; newPassword: string }) =>
+      apiAdminResetPassword(id, newPassword),
+    onSuccess: async (_d, vars) => {
+      setAdminError(null)
+      setAdminNotice('Password reset and sessions revoked.')
+      await queryClient.invalidateQueries({ queryKey: ['admin-users'] })
+      void vars
+    },
+    onError: (err) => setAdminError(err instanceof ApiError ? err.message : 'Could not reset password.'),
+  })
+  const revokeUserSessionsMutation = useMutation({
+    mutationFn: (id: string) => apiAdminRevokeSessions(id),
+    onSuccess: async (data) => {
+      setAdminError(null)
+      setAdminNotice(`Revoked ${data.revoked} session${data.revoked === 1 ? '' : 's'}.`)
+      await queryClient.invalidateQueries({ queryKey: ['admin-users'] })
+    },
+    onError: (err) => setAdminError(err instanceof ApiError ? err.message : 'Could not revoke sessions.'),
+  })
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -164,6 +237,125 @@ export function SettingsDialog({ email, onClose }: { email: string; onClose: () 
             <p className="ct-muted">Signed in as {email}</p>
           </section>
 
+          {role === 'admin' && (
+            <section className="ct-settings-section">
+              <div className="ct-editor-section-head">
+                <h3>Admin — users</h3>
+                <span className="ct-muted">{adminUsers.data?.users.length ?? 0} account(s)</span>
+              </div>
+              {(adminError || adminNotice) && (
+                <p className={`ct-notice ${adminError ? 'ct-notice-danger' : 'ct-notice-success'}`} role="status">
+                  {adminError ?? adminNotice}
+                </p>
+              )}
+              <form
+                className="ct-token-create"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (!adminEmail.trim() || adminPassword.length < 8) {
+                    setAdminError('Enter an email and a password of at least 8 characters.')
+                    return
+                  }
+                  createUserMutation.mutate()
+                }}
+              >
+                <input
+                  className="ct-input"
+                  type="email"
+                  aria-label="New user email"
+                  placeholder="Email"
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                />
+                <input
+                  className="ct-input"
+                  aria-label="New user display name"
+                  placeholder="Display name"
+                  value={adminName}
+                  onChange={(e) => setAdminName(e.target.value)}
+                />
+                <input
+                  className="ct-input"
+                  type="password"
+                  aria-label="New user password"
+                  placeholder="Password (min 8)"
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                />
+                <select
+                  className="ct-select"
+                  aria-label="New user role"
+                  value={adminRole}
+                  onChange={(e) => setAdminRole(e.target.value as 'admin' | 'user')}
+                >
+                  <option value="user">User</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button
+                  type="submit"
+                  className="ct-btn ct-btn-primary ct-btn-sm"
+                  disabled={createUserMutation.isPending}
+                >
+                  {createUserMutation.isPending ? 'Creating…' : 'Create user'}
+                </button>
+              </form>
+              <div>
+                {(adminUsers.data?.users ?? []).map((u) => (
+                  <div className="ct-token-row" key={u.id}>
+                    <div className="ct-token-text">
+                      <strong>
+                        {u.displayName || u.email} <span className="ct-tag">{u.role}</span>{' '}
+                        <span className={`ct-tag ${u.status === 'disabled' ? 'is-danger' : ''}`}>{u.status}</span>
+                      </strong>
+                      <span className="ct-muted">
+                        {u.email} · {u.sessionCount} session{u.sessionCount === 1 ? '' : 's'} · {u.contactCount} contacts
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="ct-btn ct-btn-sm"
+                      disabled={updateUserMutation.isPending || u.email === email}
+                      onClick={() =>
+                        updateUserMutation.mutate({
+                          id: u.id,
+                          patch: {
+                            status: u.status === 'disabled' ? 'active' : 'disabled',
+                            ...(u.status === 'disabled' ? { role: u.role } : {}),
+                          },
+                        })
+                      }
+                    >
+                      {u.status === 'disabled' ? 'Enable' : 'Disable'}
+                    </button>
+                    <button
+                      type="button"
+                      className="ct-btn ct-btn-sm"
+                      disabled={resetUserPasswordMutation.isPending}
+                      onClick={() => {
+                        const pw = window.prompt('New password (min 8 characters)')
+                        if (!pw) return
+                        if (pw.length < 8) {
+                          setAdminError('New password must be at least 8 characters.')
+                          return
+                        }
+                        resetUserPasswordMutation.mutate({ id: u.id, newPassword: pw })
+                      }}
+                    >
+                      Reset password
+                    </button>
+                    <button
+                      type="button"
+                      className="ct-btn ct-btn-sm"
+                      disabled={revokeUserSessionsMutation.isPending || u.sessionCount === 0}
+                      onClick={() => revokeUserSessionsMutation.mutate(u.id)}
+                    >
+                      Revoke sessions
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           <section className="ct-settings-section">
             <div className="ct-editor-section-head">
               <h3>Change password</h3>

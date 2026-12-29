@@ -1,7 +1,11 @@
 import type {
+  AdminCreateUserInput,
+  AdminUpdateUserInput,
+  AdminUser,
   ApiToken,
   ApiTokenScope,
   Contact,
+  ContactEvent,
   ContactInput,
   ContactsListData,
   DuplicateGroup,
@@ -135,12 +139,12 @@ export const apiDeletePhoto = (id: string) =>
     { method: 'DELETE' },
   )
 
-export const apiCreateLabel = (name: string, color?: string) =>
+export const apiCreateLabel = (name: string, color?: string, shared?: boolean) =>
   apiRequest<{ label: Label }>('/api/v1/labels', {
     method: 'POST',
-    body: JSON.stringify({ name, ...(color ? { color } : {}) }),
+    body: JSON.stringify({ name, ...(color ? { color } : {}), ...(shared ? { shared: true } : {}) }),
   })
-export const apiUpdateLabel = (id: string, patch: { name?: string; color?: string }) =>
+export const apiUpdateLabel = (id: string, patch: { name?: string; color?: string; shared?: boolean }) =>
   apiRequest<{ label: Label }>(`/api/v1/labels/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: JSON.stringify(patch),
@@ -153,6 +157,27 @@ export const apiBulkContacts = (input: {
   action: 'delete' | 'restore' | 'purge' | 'label_add' | 'label_remove'
   labelId?: string
 }) => apiRequest<{ affected: number }>('/api/v1/contacts/bulk', { method: 'POST', body: JSON.stringify(input) })
+
+export const apiContactEvents = (id: string) =>
+  apiRequest<{ events: ContactEvent[] }>(`/api/v1/contacts/${encodeURIComponent(id)}/events`)
+
+export const apiAdminUsers = () => apiRequest<{ users: AdminUser[] }>('/api/v1/admin/users')
+export const apiAdminCreateUser = (input: AdminCreateUserInput) =>
+  apiRequest<{ user: AdminUser }>('/api/v1/admin/users', { method: 'POST', body: JSON.stringify(input) })
+export const apiAdminUpdateUser = (id: string, input: AdminUpdateUserInput) =>
+  apiRequest<{ user: AdminUser }>(`/api/v1/admin/users/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  })
+export const apiAdminResetPassword = (id: string, newPassword: string) =>
+  apiRequest<{ user: AdminUser }>(`/api/v1/admin/users/${encodeURIComponent(id)}/reset-password`, {
+    method: 'POST',
+    body: JSON.stringify({ newPassword }),
+  })
+export const apiAdminRevokeSessions = (id: string) =>
+  apiRequest<{ revoked: number }>(`/api/v1/admin/users/${encodeURIComponent(id)}/revoke-sessions`, {
+    method: 'POST',
+  })
 
 export const apiDuplicates = () => apiRequest<{ groups: DuplicateGroup[] }>('/api/v1/duplicates')
 export const apiMerge = (primaryId: string, mergeIds: string[]) =>
@@ -190,9 +215,13 @@ export function photoUrl(id: string, updatedAt: string | null): string {
 }
 
 export type {
+  AdminCreateUserInput,
+  AdminUpdateUserInput,
+  AdminUser,
   ApiToken,
   ApiTokenScope,
   Contact,
+  ContactEvent,
   ContactInput,
   ContactSummary,
   CsvImportField,

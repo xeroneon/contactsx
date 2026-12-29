@@ -31,7 +31,7 @@ type Filter =
   | { kind: 'label'; labelId: string }
   | { kind: 'trash' }
 
-export function AppShell({ user }: { user: { email: string; displayName: string } }) {
+export function AppShell({ user }: { user: { email: string; displayName: string; role: 'admin' | 'user' } }) {
   const queryClient = useQueryClient()
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
@@ -42,7 +42,12 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
   const [showDuplicates, setShowDuplicates] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [newLabelName, setNewLabelName] = useState('')
-  const [editingLabel, setEditingLabel] = useState<{ id: string; name: string; color: string } | null>(null)
+  const [editingLabel, setEditingLabel] = useState<{
+    id: string
+    name: string
+    color: string
+    shared: boolean
+  } | null>(null)
   const [sort, setSort] = useState<'name' | 'first' | 'last' | 'company'>('name')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [bulkLabelId, setBulkLabelId] = useState('')
@@ -194,8 +199,8 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
     onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Could not create label.'),
   })
   const updateLabelMutation = useMutation({
-    mutationFn: ({ id, name, color }: { id: string; name: string; color: string }) =>
-      apiUpdateLabel(id, { name, color }),
+    mutationFn: ({ id, name, color, shared }: { id: string; name: string; color: string; shared: boolean }) =>
+      apiUpdateLabel(id, { name, color, shared }),
     onSuccess: async () => {
       setEditingLabel(null)
       await queryClient.invalidateQueries({ queryKey: ['contacts'] })
@@ -228,7 +233,7 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
     onError: (err) => setActionError(err instanceof ApiError ? err.message : 'Bulk action failed.'),
   })
 
-  const visibleIds = contacts.map((c) => c.id)
+  const visibleIds = contacts.filter((c) => !c.sharedBy).map((c) => c.id)
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id))
   function toggleSelectAll() {
     setSelectedIds(allSelected ? new Set() : new Set(visibleIds))
@@ -329,7 +334,14 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
                     onSubmit={(e) => {
                       e.preventDefault()
                       const name = editingLabel.name.trim()
-                      if (name) updateLabelMutation.mutate({ id: l.id, name, color: editingLabel.color })
+                      if (name) {
+                        updateLabelMutation.mutate({
+                          id: l.id,
+                          name,
+                          color: editingLabel.color,
+                          shared: editingLabel.shared,
+                        })
+                      }
                     }}
                   >
                     <input
@@ -347,6 +359,14 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
                       onChange={(e) => setEditingLabel({ ...editingLabel, name: e.target.value })}
                       onKeyDown={(e) => { if (e.key === 'Escape') setEditingLabel(null) }}
                     />
+                    <label className="ct-share-check" title="Share contacts with this label with every user">
+                      <input
+                        type="checkbox"
+                        checked={editingLabel.shared}
+                        onChange={(e) => setEditingLabel({ ...editingLabel, shared: e.target.checked })}
+                      />
+                      Shared
+                    </label>
                     <button type="submit" className="ct-link-btn">Save</button>
                   </form>
                 )
@@ -360,10 +380,11 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
                   >
                     <span className="ct-dot" style={{ background: l.color }} />
                     <span className="ct-label-name">{l.name}</span>
+                    {l.shared && <span className="ct-tag" title="Shared with all users">shared</span>}
                     <span className="ct-count">{l.contactCount}</span>
                   </button>
                   <span className="ct-label-tools">
-                    <button type="button" className="ct-icon-btn ct-icon-btn-xs" aria-label={`Edit ${l.name}`} onClick={() => setEditingLabel({ id: l.id, name: l.name, color: l.color })}>
+                    <button type="button" className="ct-icon-btn ct-icon-btn-xs" aria-label={`Edit ${l.name}`} onClick={() => setEditingLabel({ id: l.id, name: l.name, color: l.color, shared: l.shared })}>
                       <IconEdit width={13} height={13} />
                     </button>
                     <button
@@ -720,14 +741,16 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
                       }
                     }}
                   >
-                    <input
-                      type="checkbox"
-                      className="ct-row-check"
-                      aria-label={`Select ${c.displayName}`}
-                      checked={selectedIds.has(c.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={() => toggleSelect(c.id)}
-                    />
+                    {!c.sharedBy && (
+                      <input
+                        type="checkbox"
+                        className="ct-row-check"
+                        aria-label={`Select ${c.displayName}`}
+                        checked={selectedIds.has(c.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={() => toggleSelect(c.id)}
+                      />
+                    )}
                     <span className="ct-avatar ct-avatar-md" style={{ background: c.hasPhoto ? undefined : avatarColor(c.displayName) }}>
                       {c.hasPhoto ? (
                         <img src={photoUrl(c.id, c.photoUpdatedAt)} alt="" loading="lazy" />
@@ -736,7 +759,10 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
                       )}
                     </span>
                     <span className="ct-row-text">
-                      <span className="ct-row-name">{c.displayName}</span>
+                      <span className="ct-row-name">
+                        {c.displayName}
+                        {c.sharedBy && <span className="ct-tag"> shared</span>}
+                      </span>
                       <span className="ct-row-sub">{contactSubtitle(c)}</span>
                     </span>
                     {c.labels.length > 0 && (
@@ -746,18 +772,20 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
                         ))}
                       </span>
                     )}
-                    <button
-                      type="button"
-                      className={`ct-icon-btn ct-row-star ${c.starred ? 'is-starred' : ''}`}
-                      aria-label={c.starred ? `Unstar ${c.displayName}` : `Star ${c.displayName}`}
-                      aria-pressed={c.starred}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        starMutation.mutate({ id: c.id, starred: !c.starred })
-                      }}
-                    >
-                      <IconStar filled={c.starred} width={16} height={16} />
-                    </button>
+                    {!c.sharedBy && (
+                      <button
+                        type="button"
+                        className={`ct-icon-btn ct-row-star ${c.starred ? 'is-starred' : ''}`}
+                        aria-label={c.starred ? `Unstar ${c.displayName}` : `Star ${c.displayName}`}
+                        aria-pressed={c.starred}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          starMutation.mutate({ id: c.id, starred: !c.starred })
+                        }}
+                      >
+                        <IconStar filled={c.starred} width={16} height={16} />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -820,7 +848,7 @@ export function AppShell({ user }: { user: { email: string; displayName: string 
           }}
         />
       )}
-      {settingsOpen && <SettingsDialog email={user.email} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsDialog email={user.email} role={user.role} onClose={() => setSettingsOpen(false)} />}
       {lastDeleted && (
         <div className="ct-toast" role="status">
           <span>“{lastDeleted.displayName}” moved to trash</span>

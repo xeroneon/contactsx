@@ -178,6 +178,26 @@ export function parseVcards(text: string): ParsedContact[] {
       case 'ANNIVERSARY':
         current.anniversary = value.slice(0, 40)
         break
+      case 'GENDER':
+      case 'X-GENDER':
+        current.gender = value.split(';')[0]!.trim().slice(0, 40)
+        break
+      case 'X-PHONETIC-FIRST-NAME':
+        current.phoneticGivenName = value.slice(0, 160)
+        break
+      case 'X-PHONETIC-MIDDLE-NAME':
+        current.phoneticMiddleName = value.slice(0, 160)
+        break
+      case 'X-PHONETIC-LAST-NAME':
+        current.phoneticFamilyName = value.slice(0, 160)
+        break
+      case 'X-OTHER-DATE':
+      case 'X-CONTACTSX-DATE': {
+        const labelMatch = /(?:^|;)LABEL=([^;:]+)/i.exec(params)
+        const label = labelMatch ? labelMatch[1]!.replace(/^"|"$/g, '') : 'date'
+        if (value.trim()) current.dates.push({ label: label.slice(0, 60), value: value.trim().slice(0, 80) })
+        break
+      }
       case 'TEL': {
         const t = splitTypes(params)
         pendingEntries.push({
@@ -304,6 +324,13 @@ export function toVcard(contact: ParsedContact): string {
   }
   if (contact.birthday) lines.push(`BDAY:${contact.birthday}`)
   if (contact.anniversary) lines.push(`ANNIVERSARY:${contact.anniversary}`)
+  if (contact.gender) lines.push(`GENDER:${escapeValue(contact.gender)}`)
+  if (contact.phoneticGivenName) lines.push(`X-PHONETIC-FIRST-NAME:${escapeValue(contact.phoneticGivenName)}`)
+  if (contact.phoneticMiddleName) lines.push(`X-PHONETIC-MIDDLE-NAME:${escapeValue(contact.phoneticMiddleName)}`)
+  if (contact.phoneticFamilyName) lines.push(`X-PHONETIC-LAST-NAME:${escapeValue(contact.phoneticFamilyName)}`)
+  for (const d of contact.dates) {
+    lines.push(`X-OTHER-DATE;LABEL=${escapeValue(d.label)}:${escapeValue(d.value)}`)
+  }
   if (contact.notes) lines.push(`NOTE:${escapeValue(contact.notes)}`)
   if (contact.labels.length > 0) {
     lines.push(`CATEGORIES:${contact.labels.map((l) => escapeValue(l)).join(',')}`)

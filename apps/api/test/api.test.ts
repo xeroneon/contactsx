@@ -919,3 +919,283 @@ describe('service tokens, quick contact and mapped CSV import', () => {
     expect(denied.statusCode).toBe(401)
   })
 })
+
+describe('Phase 3 — fields, audit, usage, admin and shared labels', () => {
+  let sharedLabelId = ''
+  let sharedContactId = ''
+  let privateContactId = ''
+  let bCookie = ''
+  let bUserId = ''
+
+  it('persists gender, phonetic names and custom dates with audit events', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { cookie },
+      payload: {
+        givenName: 'Phase3',
+        familyName: 'Fields',
+        gender: 'female',
+        phoneticGivenName: 'Feiz',
+        phoneticMiddleName: 'Mid',
+        phoneticFamilyName: 'Feelds',
+        dates: [
+          { label: 'Met', value: '2020-02-03' },
+          { label: 'Moved', value: '2024-06-01' },
+        ],
+        emails: [{ label: 'work', value: 'phase3.fields@example.org', primary: true }],
+      },
+    })
+    expect(created.statusCode).toBe(201)
+    const contact = created.json().data.contact
+    expect(contact.gender).toBe('female')
+    expect(contact.phoneticGivenName).toBe('Feiz')
+    expect(contact.phoneticMiddleName).toBe('Mid')
+    expect(contact.phoneticFamilyName).toBe('Feelds')
+    expect(contact.dates.map((d: { label: string }) => d.label)).toEqual(['Met', 'Moved'])
+
+    const updated = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/contacts/${contact.id}`,
+      headers: { cookie },
+      payload: {
+        givenName: 'Phase3',
+        familyName: 'Fields',
+        displayName: 'Phase3 Fields',
+        gender: 'other',
+        notes: 'Updated audit note',
+        emails: [{ label: 'work', value: 'phase3.fields@example.org', primary: true }],
+        dates: [{ label: 'Met', value: '2020-02-03' }],
+      },
+    })
+    expect(updated.statusCode).toBe(200)
+    expect(updated.json().data.contact.gender).toBe('other')
+    expect(updated.json().data.contact.dates).toHaveLength(1)
+    expect(updated.json().data.contact.notes).toBe('Updated audit note')
+
+    const events = await app.inject({
+      method: 'GET',
+      url: `/api/v1/contacts/${contact.id}/events`,
+      headers: { cookie },
+    })
+    expect(events.statusCode).toBe(200)
+    const actions = events.json().data.events.map((e: { action: string }) => e.action)
+    expect(actions).toContain('created')
+    expect(actions).toContain('updated')
+    expect(events.json().data.events[0].note).toContain('Updated')
+
+    const touch = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/touch',
+      headers: { cookie },
+      payload: { email: 'PHASE3.FIELDS@example.org' },
+    })
+    expect(touch.statusCode).toBe(200)
+    expect(touch.json().data.updated).toBe(1)
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts/touch',
+      headers: { cookie },
+      payload: { email: 'phase3.fields@example.org' },
+    })
+    const listed = await app.inject({
+      method: 'GET',
+      url: '/api/v1/contacts?q=phase3.fields@example.org',
+      headers: { cookie },
+    })
+    expect(listed.json().data.contacts[0].useCount).toBe(2)
+    // usage events stay out of the visible audit activity
+    const eventsAfter = await app.inject({
+      method: 'GET',
+      url: `/api/v1/contacts/${contact.id}/events`,
+      headers: { cookie },
+    })
+    expect(eventsAfter.json().data.events.some((e: { action: string }) => e.action === 'used')).toBe(false)
+  })
+
+  it('creates users as admin, enforces admin role, disables, resets and revokes sessions', async () => {
+    const badAdmin = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/users',
+      headers: { cookie },
+    })
+    expect(badAdmin.statusCode).toBe(200)
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/users',
+      headers: { cookie },
+      payload: {
+        email: 'phase3.b@example.org',
+        password: 'long enough password',
+        displayName: 'User B',
+        role: 'user',
+      },
+    })
+    expect([201, 409]).toContain(created.statusCode)
+    let userId = created.statusCode === 201 ? created.json().data.user.id : ''
+    if (!userId) {
+      const users = await app.inject({ method: 'GET', url: '/api/v1/admin/users', headers: { cookie } })
+      userId = users.json().data.users.find((u: { email: string }) => u.email === 'phase3.b@example.org').id
+    }
+    bUserId = userId
+    const login = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'phase3.b@example.org', password: 'long enough password', client: 'browser' },
+    })
+    const raw = login.headers['set-cookie']
+    const joined = Array.isArray(raw) ? raw[0] : raw
+    bCookie = String(joined).split(';')[0] ?? ''
+    expect(bCookie.startsWith('cn_session=')).toBe(true)
+
+    const nonAdmin = await app.inject({ method: 'GET', url: '/api/v1/admin/users', headers: { cookie: bCookie } })
+    expect(nonAdmin.statusCode).toBe(403)
+
+    const selfDisable = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/admin/users/${userId}`,
+      headers: { cookie: bCookie },
+      payload: { status: 'disabled' },
+    })
+    expect(selfDisable.statusCode).toBe(403)
+
+    const disable = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/admin/users/${userId}`,
+      headers: { cookie },
+      payload: { status: 'disabled' },
+    })
+    expect(disable.statusCode).toBe(200)
+    expect(disable.json().data.user.status).toBe('disabled')
+    const meDisabled = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie: bCookie } })
+    expect(meDisabled.statusCode).toBe(401)
+
+    const enable = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/admin/users/${userId}`,
+      headers: { cookie },
+      payload: { status: 'active' },
+    })
+    expect(enable.statusCode).toBe(200)
+    const login2 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'phase3.b@example.org', password: 'long enough password', client: 'browser' },
+    })
+    const raw2 = login2.headers['set-cookie']
+    const joined2 = Array.isArray(raw2) ? raw2[0] : raw2
+    bCookie = String(joined2).split(';')[0] ?? ''
+
+    const reset = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${userId}/reset-password`,
+      headers: { cookie },
+      payload: { newPassword: 'new long password' },
+    })
+    expect(reset.statusCode).toBe(200)
+    expect(reset.json().data.user.sessionCount).toBe(0)
+    const oldSession = await app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { cookie: bCookie } })
+    expect(oldSession.statusCode).toBe(401)
+    const oldPw = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'phase3.b@example.org', password: 'long enough password', client: 'browser' },
+    })
+    expect(oldPw.statusCode).toBe(401)
+    const newLogin = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'phase3.b@example.org', password: 'new long password', client: 'browser' },
+    })
+    expect(newLogin.statusCode).toBe(200)
+    const raw3 = newLogin.headers['set-cookie']
+    const joined3 = Array.isArray(raw3) ? raw3[0] : raw3
+    bCookie = String(joined3).split(';')[0] ?? ''
+    const revoke = await app.inject({
+      method: 'POST',
+      url: `/api/v1/admin/users/${userId}/revoke-sessions`,
+      headers: { cookie },
+    })
+    expect(revoke.statusCode).toBe(200)
+    expect(revoke.json().data.revoked).toBeGreaterThanOrEqual(1)
+    // fresh login for shared-label checks
+    const login4 = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: 'phase3.b@example.org', password: 'new long password', client: 'browser' },
+    })
+    const raw4 = login4.headers['set-cookie']
+    const joined4 = Array.isArray(raw4) ? raw4[0] : raw4
+    bCookie = String(joined4).split(';')[0] ?? ''
+  })
+
+  it('shares contacts only through shared labels, read-only for other users', async () => {
+    const label = await app.inject({
+      method: 'POST',
+      url: '/api/v1/labels',
+      headers: { cookie },
+      payload: { name: 'Family Shared', color: '#14b8a6', shared: true },
+    })
+    expect(label.statusCode).toBe(201)
+    expect(label.json().data.label.shared).toBe(true)
+    sharedLabelId = label.json().data.label.id
+
+    const shared = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { cookie },
+      payload: {
+        givenName: 'Shared',
+        familyName: 'Person',
+        labelIds: [sharedLabelId],
+        emails: [{ label: 'home', value: 'shared.person@example.org', primary: true }],
+      },
+    })
+    sharedContactId = shared.json().data.contact.id
+    const priv = await app.inject({
+      method: 'POST',
+      url: '/api/v1/contacts',
+      headers: { cookie },
+      payload: { givenName: 'Private', familyName: 'Person' },
+    })
+    privateContactId = priv.json().data.contact.id
+
+    const bList = await app.inject({ method: 'GET', url: '/api/v1/contacts?q=Person', headers: { cookie: bCookie } })
+    expect(bList.statusCode).toBe(200)
+    const emails = bList.json().data.contacts.map((c: { givenName: string; sharedBy?: string }) => [c.givenName, c.sharedBy])
+    expect(emails.some(([g, by]: [string, string?]) => g === 'Shared' && by === 'owner@example.dev')).toBe(true)
+    expect(emails.some(([g]: [string]) => g === 'Private')).toBe(false)
+
+    const bGetShared = await app.inject({ method: 'GET', url: `/api/v1/contacts/${sharedContactId}`, headers: { cookie: bCookie } })
+    expect(bGetShared.statusCode).toBe(200)
+    expect(bGetShared.json().data.contact.sharedBy).toBe('owner@example.dev')
+    const bGetPrivate = await app.inject({ method: 'GET', url: `/api/v1/contacts/${privateContactId}`, headers: { cookie: bCookie } })
+    expect(bGetPrivate.statusCode).toBe(404)
+
+    const bPut = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/contacts/${sharedContactId}`,
+      headers: { cookie: bCookie },
+      payload: { givenName: 'Hacked' },
+    })
+    expect(bPut.statusCode).toBe(404)
+    const bDelete = await app.inject({ method: 'DELETE', url: `/api/v1/contacts/${sharedContactId}`, headers: { cookie: bCookie } })
+    expect(bDelete.statusCode).toBe(404)
+    const bEvents = await app.inject({ method: 'GET', url: `/api/v1/contacts/${sharedContactId}/events`, headers: { cookie: bCookie } })
+    expect(bEvents.statusCode).toBe(404)
+    const bLabels = await app.inject({ method: 'GET', url: '/api/v1/labels', headers: { cookie: bCookie } })
+    expect(bLabels.json().data.labels).toHaveLength(0)
+
+    // Unsharing revokes access.
+    const unshare = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/labels/${sharedLabelId}`,
+      headers: { cookie },
+      payload: { shared: false },
+    })
+    expect(unshare.statusCode).toBe(200)
+    expect(unshare.json().data.label.shared).toBe(false)
+    const afterUnshare = await app.inject({ method: 'GET', url: `/api/v1/contacts/${sharedContactId}`, headers: { cookie: bCookie } })
+    expect(afterUnshare.statusCode).toBe(404)
+  })
+})

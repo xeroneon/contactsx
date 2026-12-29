@@ -118,6 +118,7 @@ export const labelSchema = z.object({
   id: z.string(),
   name: z.string(),
   color: z.string(),
+  shared: z.boolean().default(false),
   contactCount: z.number().int().nonnegative(),
 })
 export const labelInputSchema = z.object({
@@ -126,6 +127,7 @@ export const labelInputSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional(),
+  shared: z.boolean().optional(),
 })
 export const labelUpdateSchema = z.object({
   name: z.string().trim().min(1).max(60).optional(),
@@ -133,6 +135,7 @@ export const labelUpdateSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .optional(),
+  shared: z.boolean().optional(),
 })
 export const labelsResponseSchema = okEnvelope(z.object({ labels: z.array(labelSchema) }))
 export const labelResponseSchema = okEnvelope(z.object({ label: labelSchema }))
@@ -167,6 +170,10 @@ export const relationInputSchema = z.object({
   label: z.string().trim().max(60).optional(),
   name: z.string().trim().min(1).max(160),
 })
+export const dateInputSchema = z.object({
+  label: z.string().trim().max(60).optional(),
+  value: z.string().trim().min(1).max(80),
+})
 
 export const emailEntrySchema = z.object({
   id: z.string(),
@@ -200,6 +207,11 @@ export const relationEntrySchema = z.object({
   label: z.string(),
   name: z.string(),
 })
+export const dateEntrySchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  value: z.string(),
+})
 
 const textField = z.string().trim().max(160).nullish()
 const longField = z.string().trim().max(8000).nullish()
@@ -218,12 +230,17 @@ export const contactInputSchema = z.object({
   notes: longField,
   birthday: textField,
   anniversary: textField,
+  gender: z.string().trim().max(40).nullish(),
+  phoneticGivenName: textField,
+  phoneticMiddleName: textField,
+  phoneticFamilyName: textField,
   starred: z.boolean().optional(),
   emails: z.array(emailInputSchema).max(50).optional(),
   phones: z.array(phoneInputSchema).max(50).optional(),
   addresses: z.array(addressInputSchema).max(50).optional(),
   urls: z.array(urlInputSchema).max(50).optional(),
   relations: z.array(relationInputSchema).max(50).optional(),
+  dates: z.array(dateInputSchema).max(50).optional(),
   labelIds: z.array(z.string()).max(60).optional(),
 })
 
@@ -242,6 +259,10 @@ export const contactSchema = z.object({
   notes: z.string(),
   birthday: z.string(),
   anniversary: z.string(),
+  gender: z.string().default(''),
+  phoneticGivenName: z.string().default(''),
+  phoneticMiddleName: z.string().default(''),
+  phoneticFamilyName: z.string().default(''),
   starred: z.boolean(),
   hasPhoto: z.boolean(),
   photoUpdatedAt: isoTimestampSchema.nullable(),
@@ -250,7 +271,10 @@ export const contactSchema = z.object({
   addresses: z.array(addressEntrySchema),
   urls: z.array(urlEntrySchema),
   relations: z.array(relationEntrySchema),
+  dates: z.array(dateEntrySchema).default([]),
   labels: z.array(labelSchema.omit({ contactCount: true })),
+  /** Present when another user shared this contact with the viewer (owner email). */
+  sharedBy: z.string().optional(),
   createdAt: isoTimestampSchema,
   updatedAt: isoTimestampSchema,
 })
@@ -267,6 +291,9 @@ export const contactSummarySchema = z.object({
   hasPhoto: z.boolean(),
   photoUpdatedAt: isoTimestampSchema.nullable(),
   labels: z.array(labelSchema.omit({ contactCount: true })),
+  /** Server-recorded usage count (MailX autocomplete ranking); present on new servers. */
+  useCount: z.number().int().nonnegative().optional(),
+  sharedBy: z.string().optional(),
   updatedAt: isoTimestampSchema,
 })
 
@@ -342,6 +369,10 @@ export const csvImportFieldSchema = z.enum([
   'department',
   'notes',
   'birthday',
+  'gender',
+  'phoneticGivenName',
+  'phoneticMiddleName',
+  'phoneticFamilyName',
   'labels',
   'address',
   'website',
@@ -360,6 +391,10 @@ export const importMappingSchema = z.object({
   department: mappingColumn,
   notes: mappingColumn,
   birthday: mappingColumn,
+  gender: mappingColumn,
+  phoneticGivenName: mappingColumn,
+  phoneticMiddleName: mappingColumn,
+  phoneticFamilyName: mappingColumn,
   labels: mappingColumn,
   address: mappingColumn,
   website: mappingColumn,
@@ -406,6 +441,54 @@ export const quickContactRequestSchema = z
   })
 export const quickContactResponseSchema = okEnvelope(
   z.object({ contact: contactSchema, created: z.boolean() }),
+)
+export const contactTouchRequestSchema = z.object({
+  email: z.string().trim().min(3).max(254),
+})
+export const contactTouchResponseSchema = okEnvelope(
+  z.object({ updated: z.number().int().nonnegative() }),
+)
+export const contactEventSchema = z.object({
+  id: z.string(),
+  contactId: z.string(),
+  action: z.string(),
+  note: z.string(),
+  actorEmail: z.string(),
+  actorName: z.string(),
+  createdAt: isoTimestampSchema,
+})
+export const contactEventsResponseSchema = okEnvelope(
+  z.object({ events: z.array(contactEventSchema) }),
+)
+export const adminUserSchema = publicUserSchema.extend({
+  status: z.enum(['active', 'disabled']),
+  sessionCount: z.number().int().nonnegative(),
+  contactCount: z.number().int().nonnegative(),
+})
+export const adminUsersResponseSchema = okEnvelope(
+  z.object({ users: z.array(adminUserSchema) }),
+)
+export const adminCreateUserRequestSchema = z.object({
+  email: z.string().min(3).max(254),
+  password: z.string().min(1).max(200),
+  displayName: z.string().max(80).optional(),
+  role: userRoleSchema.optional(),
+})
+export const adminUpdateUserRequestSchema = z
+  .object({
+    status: z.enum(['active', 'disabled']).optional(),
+    role: userRoleSchema.optional(),
+    displayName: z.string().max(80).optional(),
+  })
+  .refine((v) => v.status !== undefined || v.role !== undefined || v.displayName !== undefined, {
+    message: 'Provide status, role or displayName.',
+  })
+export const adminResetPasswordRequestSchema = z.object({
+  newPassword: z.string().min(1).max(200),
+})
+export const adminUserResponseSchema = okEnvelope(z.object({ user: adminUserSchema }))
+export const adminRevokeSessionsResponseSchema = okEnvelope(
+  z.object({ revoked: z.number().int().nonnegative() }),
 )
 export const apiTokenScopeSchema = z.enum(['read', 'write'])
 export const apiTokenSchema = z.object({
@@ -460,4 +543,8 @@ export type QuickContactInput = z.infer<typeof quickContactRequestSchema>
 export type ApiToken = z.infer<typeof apiTokenSchema>
 export type ApiTokenScope = z.infer<typeof apiTokenScopeSchema>
 export type ApiTokenCreateInput = z.infer<typeof apiTokenCreateRequestSchema>
+export type ContactEvent = z.infer<typeof contactEventSchema>
+export type AdminUser = z.infer<typeof adminUserSchema>
+export type AdminCreateUserInput = z.infer<typeof adminCreateUserRequestSchema>
+export type AdminUpdateUserInput = z.infer<typeof adminUpdateUserRequestSchema>
 export type HealthData = z.infer<typeof healthDataSchema>

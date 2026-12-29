@@ -291,9 +291,27 @@ class ApiClient(private val http: OkHttpClient = defaultHttpClient()) {
         id: String,
         name: String?,
         color: String?,
+        shared: Boolean? = null,
     ): ApiResult<LabelData> {
-        val body = ApiJson.encodeToString(LabelUpdateRequest.serializer(), LabelUpdateRequest(name, color))
+        val body = ApiJson.encodeToString(
+            LabelUpdateRequest.serializer(),
+            LabelUpdateRequest(name, color, shared),
+        )
         return execute(origin, token, "/api/v1/labels/${enc(id)}", "PATCH", body, LabelData.serializer())
+    }
+
+    suspend fun bulkContacts(
+        origin: String,
+        token: String,
+        ids: List<String>,
+        action: String,
+        labelId: String? = null,
+    ): ApiResult<BulkData> {
+        val body = ApiJson.encodeToString(
+            BulkRequest.serializer(),
+            BulkRequest(ids, action, labelId),
+        )
+        return execute(origin, token, "/api/v1/contacts/bulk", "POST", body, BulkData.serializer())
     }
 
     suspend fun importContacts(

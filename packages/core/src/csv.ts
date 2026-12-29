@@ -109,6 +109,10 @@ export function parseGoogleCsv(text: string): ParsedContact[] {
     notes: colIndex(header, 'Notes'),
     labels: colIndex(header, 'Labels', 'Group Membership'),
     name: colIndex(header, 'Name', 'Full Name'),
+    gender: colIndex(header, 'Gender'),
+    phoneticGiven: colIndex(header, 'Phonetic First Name'),
+    phoneticMiddle: colIndex(header, 'Phonetic Middle Name'),
+    phoneticFamily: colIndex(header, 'Phonetic Last Name'),
   }
   const cell = (row: string[], i: number) => (i >= 0 ? (row[i] ?? '').trim() : '')
 
@@ -117,6 +121,7 @@ export function parseGoogleCsv(text: string): ParsedContact[] {
   const addrCols: Array<{ n: number; label: number; street: number; city: number; region: number; postal: number; country: number; formatted: number }> = []
   const urlCols: Array<{ n: number; label: number; value: number }> = []
   const relCols: Array<{ n: number; label: number; value: number }> = []
+  const dateCols: Array<{ n: number; label: number; value: number }> = []
 
   for (let i = 0; i < header.length; i++) {
     const h = header[i]!
@@ -199,6 +204,22 @@ export function parseGoogleCsv(text: string): ParsedContact[] {
       const entry = relCols.find((c) => c.n === n) ?? { n, label: -1, value: -1 }
       entry.value = i
       if (!relCols.includes(entry)) relCols.push(entry)
+      continue
+    }
+    m = /^Event (\d+) - (Label|Type)$/i.exec(h)
+    if (m) {
+      const n = Number(m[1])
+      const entry = dateCols.find((c) => c.n === n) ?? { n, label: -1, value: -1 }
+      entry.label = i
+      if (!dateCols.includes(entry)) dateCols.push(entry)
+      continue
+    }
+    m = /^Event (\d+) - Value$/i.exec(h)
+    if (m) {
+      const n = Number(m[1])
+      const entry = dateCols.find((c) => c.n === n) ?? { n, label: -1, value: -1 }
+      entry.value = i
+      if (!dateCols.includes(entry)) dateCols.push(entry)
     }
   }
 
@@ -218,7 +239,12 @@ export function parseGoogleCsv(text: string): ParsedContact[] {
       notes: cell(row, idx.notes),
       birthday: cell(row, idx.birthday),
       anniversary: '',
+      gender: cell(row, idx.gender),
+      phoneticGivenName: cell(row, idx.phoneticGiven),
+      phoneticMiddleName: cell(row, idx.phoneticMiddle),
+      phoneticFamilyName: cell(row, idx.phoneticFamily),
       starred: false,
+      dates: [],
       emails: [],
       phones: [],
       addresses: [],
@@ -287,6 +313,11 @@ export function parseGoogleCsv(text: string): ParsedContact[] {
       if (!name) continue
       parsed.relations.push({ label: normalizeGoogleLabel(cell(row, c.label) || 'other'), name })
     }
+    for (const c of dateCols.sort((a, b) => a.n - b.n)) {
+      const value = cell(row, c.value)
+      if (!value) continue
+      parsed.dates.push({ label: cell(row, c.label) || 'date', value })
+    }
     if (
       parsed.givenName ||
       parsed.familyName ||
@@ -314,6 +345,10 @@ export const CSV_IMPORT_FIELDS = [
   'department',
   'notes',
   'birthday',
+  'gender',
+  'phoneticGivenName',
+  'phoneticMiddleName',
+  'phoneticFamilyName',
   'labels',
   'address',
   'website',
@@ -347,6 +382,10 @@ export function parseMappedCsv(text: string, mapping: CsvColumnMapping): ParsedC
     department: colFor('department'),
     notes: colFor('notes'),
     birthday: colFor('birthday'),
+    gender: colFor('gender'),
+    phoneticGivenName: colFor('phoneticGivenName'),
+    phoneticMiddleName: colFor('phoneticMiddleName'),
+    phoneticFamilyName: colFor('phoneticFamilyName'),
     labels: colFor('labels'),
     address: colFor('address'),
     website: colFor('website'),
@@ -371,7 +410,12 @@ export function parseMappedCsv(text: string, mapping: CsvColumnMapping): ParsedC
       notes: cell('notes'),
       birthday: cell('birthday'),
       anniversary: '',
+      gender: cell('gender'),
+      phoneticGivenName: cell('phoneticGivenName'),
+      phoneticMiddleName: cell('phoneticMiddleName'),
+      phoneticFamilyName: cell('phoneticFamilyName'),
       starred: false,
+      dates: [],
       emails: [],
       phones: [],
       addresses: [],
@@ -437,6 +481,7 @@ export function toGoogleCsv(contacts: ExportableContact[]): string {
   const maxAddresses = Math.max(1, ...contacts.map((c) => c.addresses.length))
   const maxUrls = Math.max(1, ...contacts.map((c) => c.urls.length))
   const maxRelations = Math.max(1, ...contacts.map((c) => c.relations.length))
+  const maxDates = Math.max(1, ...contacts.map((c) => c.dates.length))
   const header = [
     'First Name',
     'Middle Name',
@@ -449,6 +494,10 @@ export function toGoogleCsv(contacts: ExportableContact[]): string {
     'Organization Department',
     'Birthday',
     'Notes',
+    'Gender',
+    'Phonetic First Name',
+    'Phonetic Middle Name',
+    'Phonetic Last Name',
     'Labels',
   ]
   for (let i = 1; i <= maxEmails; i++) header.push(`E-mail ${i} - Label`, `E-mail ${i} - Value`)
@@ -465,6 +514,7 @@ export function toGoogleCsv(contacts: ExportableContact[]): string {
   }
   for (let i = 1; i <= maxUrls; i++) header.push(`Website ${i} - Label`, `Website ${i} - Value`)
   for (let i = 1; i <= maxRelations; i++) header.push(`Relation ${i} - Label`, `Relation ${i} - Value`)
+  for (let i = 1; i <= maxDates; i++) header.push(`Event ${i} - Label`, `Event ${i} - Value`)
   const lines = [header.map(csvEscape).join(',')]
   for (const c of contacts) {
     const labels = [...c.labels, ...(c.starred ? ['* starred'] : [])].join(' ::: ')
@@ -480,6 +530,10 @@ export function toGoogleCsv(contacts: ExportableContact[]): string {
       c.department,
       c.birthday,
       c.notes,
+      c.gender ?? '',
+      c.phoneticGivenName ?? '',
+      c.phoneticMiddleName ?? '',
+      c.phoneticFamilyName ?? '',
       labels,
     ]
     for (let i = 0; i < maxEmails; i++) {
@@ -508,6 +562,10 @@ export function toGoogleCsv(contacts: ExportableContact[]): string {
     for (let i = 0; i < maxRelations; i++) {
       const r = c.relations[i]
       row.push(r?.label ?? '', r?.name ?? '')
+    }
+    for (let i = 0; i < maxDates; i++) {
+      const d = c.dates[i]
+      row.push(d?.label ?? '', d?.value ?? '')
     }
     lines.push(row.map(csvEscape).join(','))
   }

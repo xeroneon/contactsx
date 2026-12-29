@@ -134,11 +134,16 @@ function parsedToInput(
     notes: parsed.notes,
     birthday: parsed.birthday,
     anniversary: parsed.anniversary,
+    gender: parsed.gender,
+    phoneticGivenName: parsed.phoneticGivenName,
+    phoneticMiddleName: parsed.phoneticMiddleName,
+    phoneticFamilyName: parsed.phoneticFamilyName,
     emails: parsed.emails.map((e) => ({ label: e.label, value: e.value, primary: e.primary })),
     phones: parsed.phones.map((p) => ({ label: p.label, value: p.value, primary: p.primary })),
     addresses: parsed.addresses.map((a) => ({ ...a })),
     urls: parsed.urls.map((u) => ({ ...u })),
     relations: parsed.relations.map((r) => ({ ...r })),
+    dates: parsed.dates.map((d) => ({ label: d.label, value: d.value })),
     labelIds,
   }
   return { input, labelsCreated }
@@ -169,6 +174,10 @@ function writeFromInput(input: ContactInput, starred: boolean): ContactWrite {
     notes: text(input.notes),
     birthday: text(input.birthday),
     anniversary: text(input.anniversary),
+    gender: text(input.gender),
+    phoneticGivenName: text(input.phoneticGivenName),
+    phoneticMiddleName: text(input.phoneticMiddleName),
+    phoneticFamilyName: text(input.phoneticFamilyName),
     starred,
     emails: (input.emails ?? []).map((e) => ({
       label: text(e.label) || 'other',
@@ -193,6 +202,10 @@ function writeFromInput(input: ContactInput, starred: boolean): ContactWrite {
     relations: (input.relations ?? []).map((rel) => ({
       label: text(rel.label) || 'relation',
       name: rel.name.trim(),
+    })),
+    dates: (input.dates ?? []).map((d) => ({
+      label: text(d.label) || 'date',
+      value: d.value.trim(),
     })),
     labelIds: input.labelIds ?? [],
   }

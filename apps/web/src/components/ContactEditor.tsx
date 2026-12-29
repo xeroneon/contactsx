@@ -27,6 +27,7 @@ type AddressRow = Entry & {
 }
 type UrlRow = Entry & { label: string; value: string }
 type RelRow = Entry & { label: string; name: string }
+type DateRow = Entry & { label: string; value: string }
 
 let keySeq = 1
 const nextKey = () => `k${keySeq++}`
@@ -61,6 +62,9 @@ function initialUrls(c: Contact | null): UrlRow[] {
 function initialRelations(c: Contact | null): RelRow[] {
   return (c?.relations ?? []).map((r) => ({ key: nextKey(), label: r.label, name: r.name }))
 }
+function initialDates(c: Contact | null): DateRow[] {
+  return (c?.dates ?? []).map((d) => ({ key: nextKey(), label: d.label, value: d.value }))
+}
 
 export function ContactEditor({
   contact,
@@ -90,6 +94,11 @@ export function ContactEditor({
   const [notes, setNotes] = useState(contact?.notes ?? '')
   const [birthday, setBirthday] = useState(contact?.birthday ?? '')
   const [anniversary, setAnniversary] = useState(contact?.anniversary ?? '')
+  const [gender, setGender] = useState(contact?.gender ?? '')
+  const [phoneticGivenName, setPhoneticGivenName] = useState(contact?.phoneticGivenName ?? '')
+  const [phoneticMiddleName, setPhoneticMiddleName] = useState(contact?.phoneticMiddleName ?? '')
+  const [phoneticFamilyName, setPhoneticFamilyName] = useState(contact?.phoneticFamilyName ?? '')
+  const [dates, setDates] = useState<DateRow[]>(initialDates(contact))
   const [starred, setStarred] = useState(contact?.starred ?? false)
   const [labelIds, setLabelIds] = useState<string[]>(contact?.labels.map((l) => l.id) ?? [])
   const [emails, setEmails] = useState<EmailRow[]>(initialEmail(contact))
@@ -133,6 +142,10 @@ export function ContactEditor({
       notes,
       birthday,
       anniversary,
+      gender,
+      phoneticGivenName,
+      phoneticMiddleName,
+      phoneticFamilyName,
       starred,
       emails: emails.filter((e) => e.value.trim()).map((e) => ({ label: e.label, value: e.value.trim(), primary: e.primary })),
       phones: phones.filter((p) => p.value.trim()).map((p) => ({ label: p.label, value: p.value.trim(), primary: p.primary })),
@@ -141,6 +154,7 @@ export function ContactEditor({
         .map((a) => ({ ...a, label: a.label })),
       urls: urls.filter((u) => u.value.trim()).map((u) => ({ label: u.label, value: u.value.trim() })),
       relations: relations.filter((r) => r.name.trim()).map((r) => ({ label: r.label, name: r.name.trim() })),
+      dates: dates.filter((d) => d.value.trim()).map((d) => ({ label: d.label.trim() || 'date', value: d.value.trim() })),
       labelIds,
     }
     const hasIdentity =
@@ -511,7 +525,59 @@ export function ContactEditor({
                 <span>Nickname</span>
                 <input className="ct-input" value={nickname} onChange={(e) => setNickname(e.target.value)} />
               </label>
+              <label className="ct-field">
+                <span>Gender</span>
+                <select className="ct-select" value={gender} onChange={(e) => setGender(e.target.value)}>
+                  <option value="">—</option>
+                  <option value="female">female</option>
+                  <option value="male">male</option>
+                  <option value="other">other</option>
+                </select>
+              </label>
+              <label className="ct-field">
+                <span>Phonetic first name</span>
+                <input className="ct-input" value={phoneticGivenName} onChange={(e) => setPhoneticGivenName(e.target.value)} />
+              </label>
+              <label className="ct-field">
+                <span>Phonetic middle name</span>
+                <input className="ct-input" value={phoneticMiddleName} onChange={(e) => setPhoneticMiddleName(e.target.value)} />
+              </label>
+              <label className="ct-field">
+                <span>Phonetic last name</span>
+                <input className="ct-input" value={phoneticFamilyName} onChange={(e) => setPhoneticFamilyName(e.target.value)} />
+              </label>
             </div>
+          </section>
+
+          <section className="ct-editor-section">
+            <div className="ct-editor-section-head">
+              <h3>Other dates</h3>
+              <button type="button" className="ct-link-btn" onClick={() => setDates((rows) => [...rows, { key: nextKey(), label: 'date', value: '' }])}>
+                + Add date
+              </button>
+            </div>
+            {dates.map((row) => (
+              <div className="ct-entry-row" key={row.key}>
+                <input
+                  className="ct-input ct-entry-label"
+                  aria-label="Date label"
+                  value={row.label}
+                  onChange={(e) => setDates((rows) => rows.map((r) => (r.key === row.key ? { ...r, label: e.target.value } : r)))}
+                  placeholder="Label (e.g. Met)"
+                />
+                <input
+                  className="ct-input"
+                  aria-label="Date value"
+                  value={row.value}
+                  onChange={(e) => setDates((rows) => rows.map((r) => (r.key === row.key ? { ...r, value: e.target.value } : r)))}
+                  placeholder="YYYY-MM-DD"
+                />
+                <button type="button" className="ct-icon-btn" aria-label="Remove date" onClick={() => setDates((rows) => rows.filter((r) => r.key !== row.key))}>
+                  <IconTrash />
+                </button>
+              </div>
+            ))}
+            {dates.length === 0 && <p className="ct-muted">No other dates.</p>}
           </section>
 
           <section className="ct-editor-section">

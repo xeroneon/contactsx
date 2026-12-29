@@ -5,10 +5,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.xeroneon.contactsx.ContactsXApplication
 import dev.xeroneon.contactsx.data.ApiJson
+import dev.xeroneon.contactsx.data.AddressDto
 import dev.xeroneon.contactsx.data.ApiResult
+import dev.xeroneon.contactsx.data.ContactData
 import dev.xeroneon.contactsx.data.ContactDto
+import dev.xeroneon.contactsx.data.DateDto
+import dev.xeroneon.contactsx.data.EmailDto
+import dev.xeroneon.contactsx.data.PendingOp
+import dev.xeroneon.contactsx.data.PhoneDto
+import dev.xeroneon.contactsx.data.RelationDto
+import dev.xeroneon.contactsx.data.UrlDto
 import dev.xeroneon.contactsx.data.ContactInput
 import dev.xeroneon.contactsx.data.ContactSummaryDto
+import dev.xeroneon.contactsx.data.ContactsListData
 import dev.xeroneon.contactsx.data.DuplicateGroupDto
 import dev.xeroneon.contactsx.data.ImportData
 import dev.xeroneon.contactsx.data.LabelDto
@@ -50,7 +59,10 @@ class ContactsXController(private val app: ContactsXApplication) {
     private val prefs = app.prefs
     private val tokens = app.tokens
     private val cache = app.cache
+    private val queue = app.queue
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val pendingOps = mutableListOf<PendingOp>()
+    private var flushing = false
 
     var bootState by mutableStateOf<BootState>(BootState.Checking)
         private set
@@ -116,6 +128,12 @@ class ContactsXController(private val app: ContactsXApplication) {
         private set
     var mergeError by mutableStateOf<String?>(null)
         private set
+    var selectedIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+    var bulkBusy by mutableStateOf(false)
+        private set
+    var pendingCount by mutableStateOf(0)
+        private set
 
     val currentToken: String?
         get() = token
@@ -128,6 +146,7 @@ class ContactsXController(private val app: ContactsXApplication) {
         }
         token = saved
         origin = prefs.origin() ?: DEFAULT_ORIGIN
+        loadPendingQueue()
         val cached = prefs.sessionJson()?.let {
             runCatching { ApiJson.decodeFromString(MeData.serializer(), it) }.getOrNull()
         }
@@ -284,6 +303,10 @@ class ContactsXController(private val app: ContactsXApplication) {
         mergeOpen = false
         duplicates = emptyList()
         mergeError = null
+        selectedIds = emptySet()
+        pendingOps.clear()
+        pendingCount = 0
+        queue.clear()
         notice = null
         error = null
         offline = false
@@ -295,6 +318,7 @@ class ContactsXController(private val app: ContactsXApplication) {
         loading = true
         val labelId = (filter as? ContactFilter.Label)?.labelId
         val starred = filter is ContactFilter.Starred
+        var reloadAfterFlush = false
         when (val res = api.listContacts(origin, t, query.trim().ifEmpty { null }, labelId, starred)) {
             is ApiResult.Ok -> {
                 contacts = res.value.contacts
@@ -303,6 +327,10 @@ class ContactsXController(private val app: ContactsXApplication) {
                 offline = false
                 error = null
                 cache.save(res.value)
+                if (pendingOps.isNotEmpty() && !flushing) {
+                    val changed = flushPendingQueue(t)
+                    reloadAfterFlush = changed && pendingOps.isEmpty()
+                }
             }
             is ApiResult.Err -> {
                 if (res.status == 401) {
@@ -324,10 +352,15 @@ class ContactsXController(private val app: ContactsXApplication) {
             }
         }
         loading = false
+        if (reloadAfterFlush) loadContactsAsync()
     }
 
     fun refresh() {
-        scope.launch { loadContactsAsync() }
+        scope.launch {
+            val t = token
+            if (t != null && pendingOps.isNotEmpty()) flushPendingQueue(t)
+            loadContactsAsync()
+        }
     }
 
     fun updateQuery(value: String) {
@@ -428,8 +461,15 @@ class ContactsXController(private val app: ContactsXApplication) {
                 null
             }
             is ApiResult.Err -> {
-                if (res.status == 401) signOutLocal()
-                res.message
+                if (res.status == 401) {
+                    signOutLocal()
+                    null
+                } else if (res.network && photo == null) {
+                    queueSaveOffline(input, existing)
+                    null
+                } else {
+                    res.message
+                }
             }
         }
     }
@@ -696,8 +736,21 @@ class ContactsXController(private val app: ContactsXApplication) {
                 null
             }
             is ApiResult.Err -> {
-                if (res.status == 401) signOutLocal()
-                res.message
+                if (res.status == 401) {
+                    signOutLocal()
+                    null
+                } else if (res.network) {
+                    enqueue(PendingOp("op_${System.currentTimeMillis()}", "delete", contactId = id))
+                    contacts = contacts.filter { it.id != id }
+                    total = (total - 1).coerceAtLeast(0)
+                    if (detail?.id == id) detail = null
+                    editor = null
+                    saveCache()
+                    notice = "Deleted offline — will sync when online."
+                    null
+                } else {
+                    res.message
+                }
             }
         }
     }
@@ -723,10 +776,284 @@ class ContactsXController(private val app: ContactsXApplication) {
                 }
             }
             is ApiResult.Err -> {
-                if (res.status == 401) signOutLocal() else error = res.message
+                if (res.status == 401) {
+                    signOutLocal()
+                } else if (res.network) {
+                    enqueue(PendingOp("op_${System.currentTimeMillis()}", "star", contactId = id, starred = starred))
+                    if (detail?.id == id) detail = detail?.copy(starred = starred)
+                    contacts = contacts.map { if (it.id == id) it.copy(starred = starred) else it }
+                    saveCache()
+                    notice = "Star change saved offline — will sync."
+                } else {
+                    error = res.message
+                }
             }
         }
     }
+
+    // ── Bulk selection/actions ──────────────────────────────────────────────
+    fun toggleSelected(id: String) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+
+    fun clearSelection() {
+        selectedIds = emptySet()
+    }
+
+    fun selectAllVisible() {
+        val all = contacts.filter { it.sharedBy == null }.map { it.id }.toSet()
+        selectedIds = all
+    }
+
+    fun bulkDelete() {
+        if (bulkBusy || selectedIds.isEmpty()) return
+        val t = token ?: return
+        val ids = selectedIds.toList()
+        scope.launch {
+            bulkBusy = true
+            when (val res = api.bulkContacts(origin, t, ids, "delete")) {
+                is ApiResult.Ok -> {
+                    selectedIds = emptySet()
+                    notice = "Moved ${res.value.affected} contact(s) to trash."
+                    loadContactsAsync()
+                }
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else error = res.message
+                }
+            }
+            bulkBusy = false
+        }
+    }
+
+    fun bulkLabel(labelId: String, add: Boolean) {
+        if (bulkBusy || selectedIds.isEmpty()) return
+        val t = token ?: return
+        val ids = selectedIds.toList()
+        scope.launch {
+            bulkBusy = true
+            when (
+                val res = api.bulkContacts(
+                    origin,
+                    t,
+                    ids,
+                    if (add) "label_add" else "label_remove",
+                    labelId,
+                )
+            ) {
+                is ApiResult.Ok -> {
+                    selectedIds = emptySet()
+                    notice = if (add) "Added label to ${res.value.affected} contact(s)." else "Removed label from ${res.value.affected} contact(s)."
+                    loadContactsAsync()
+                }
+                is ApiResult.Err -> {
+                    if (res.status == 401) signOutLocal() else error = res.message
+                }
+            }
+            bulkBusy = false
+        }
+    }
+
+    // ── Offline queue for edits ─────────────────────────────────────────────
+    private fun loadPendingQueue() {
+        pendingOps.clear()
+        pendingOps.addAll(queue.load())
+        pendingCount = pendingOps.size
+    }
+
+    private fun persistQueue() {
+        queue.save(pendingOps.toList())
+        pendingCount = pendingOps.size
+    }
+
+    private fun enqueue(op: PendingOp) {
+        pendingOps.add(op)
+        persistQueue()
+    }
+
+    private fun saveCache() {
+        cache.save(
+            ContactsListData(contacts = contacts, total = total, labels = labels),
+        )
+    }
+
+    private fun summaryFromInput(id: String, input: ContactInput): ContactSummaryDto {
+        val primaryEmail = input.emails.firstOrNull { it.primary }?.value ?: input.emails.firstOrNull()?.value ?: ""
+        val primaryPhone = input.phones.firstOrNull { it.primary }?.value ?: input.phones.firstOrNull()?.value ?: ""
+        val name = input.displayName.trim().ifBlank {
+            listOf(input.givenName, input.familyName).filter { it.isNotBlank() }.joinToString(" ")
+                .ifBlank { input.company.ifBlank { primaryEmail.ifBlank { primaryPhone.ifBlank { "Unnamed contact" } } } }
+        }
+        return ContactSummaryDto(
+            id = id,
+            displayName = name,
+            givenName = input.givenName,
+            familyName = input.familyName,
+            company = input.company,
+            primaryEmail = primaryEmail,
+            primaryPhone = primaryPhone,
+            starred = input.starred,
+            labels = input.labelIds.mapNotNull { lid -> labels.firstOrNull { it.id == lid } },
+        )
+    }
+
+    private fun contactFromInput(id: String, input: ContactInput): ContactDto {
+        val summary = summaryFromInput(id, input)
+        return ContactDto(
+            id = id,
+            displayName = summary.displayName,
+            prefix = input.prefix,
+            givenName = input.givenName,
+            middleName = input.middleName,
+            familyName = input.familyName,
+            suffix = input.suffix,
+            nickname = input.nickname,
+            company = input.company,
+            jobTitle = input.jobTitle,
+            department = input.department,
+            notes = input.notes,
+            birthday = input.birthday,
+            anniversary = input.anniversary,
+            gender = input.gender,
+            phoneticGivenName = input.phoneticGivenName,
+            phoneticMiddleName = input.phoneticMiddleName,
+            phoneticFamilyName = input.phoneticFamilyName,
+            starred = input.starred,
+            emails = input.emails.map { EmailDto(label = it.label, value = it.value, primary = it.primary) },
+            phones = input.phones.map { PhoneDto(label = it.label, value = it.value, primary = it.primary) },
+            addresses = input.addresses.map {
+                AddressDto(
+                    label = it.label,
+                    street = it.street,
+                    city = it.city,
+                    region = it.region,
+                    postalCode = it.postalCode,
+                    country = it.country,
+                    primary = it.primary,
+                )
+            },
+            urls = input.urls.map { UrlDto(label = it.label, value = it.value) },
+            relations = input.relations.map { RelationDto(label = it.label, name = it.name) },
+            dates = input.dates.map { DateDto(label = it.label, value = it.value) },
+            labels = input.labelIds.mapNotNull { lid -> labels.firstOrNull { it.id == lid } },
+        )
+    }
+
+    private fun queueSaveOffline(input: ContactInput, existing: ContactDto?) {
+        if (existing == null) {
+            val tempId = "local_${System.currentTimeMillis()}"
+            enqueue(PendingOp("op_${System.currentTimeMillis()}", "create", contactId = tempId, input = input))
+            contacts = contacts + summaryFromInput(tempId, input)
+            total += 1
+            detail = contactFromInput(tempId, input)
+            editor = null
+            saveCache()
+            notice = "Saved offline — will sync when online."
+        } else {
+            enqueue(PendingOp("op_${System.currentTimeMillis()}", "update", contactId = existing.id, input = input))
+            val summary = summaryFromInput(existing.id, input)
+            contacts = contacts.map {
+                if (it.id == existing.id) summary.copy(hasPhoto = it.hasPhoto, photoUpdatedAt = it.photoUpdatedAt, useCount = it.useCount) else it
+            }
+            if (detail?.id == existing.id) {
+                detail = contactFromInput(existing.id, input).copy(
+                    hasPhoto = existing.hasPhoto,
+                    photoUpdatedAt = existing.photoUpdatedAt,
+                )
+            }
+            editor = null
+            saveCache()
+            notice = "Changes saved offline — will sync when online."
+        }
+    }
+
+    /** Replay queued offline edits in order; stops on the next network failure. */
+    private suspend fun flushPendingQueue(t: String): Boolean {
+        if (flushing) return false
+        flushing = true
+        var changed = false
+        val working = pendingOps.toMutableList()
+        val idx = working.iterator()
+        var stopped = false
+        while (idx.hasNext()) {
+            val op = idx.next()
+            val res: ApiResult<ContactData>? = when (op.type) {
+                "create" -> if (op.input != null) api.createContact(origin, t, op.input) else null
+                "update" -> if (op.contactId != null && op.input != null) api.updateContact(origin, t, op.contactId, op.input) else null
+                "star" -> if (op.contactId != null && op.starred != null) api.starContact(origin, t, op.contactId, op.starred) else null
+                else -> null
+            }
+            if (op.type == "delete" && op.contactId != null) {
+                when (val resDel = api.deleteContact(origin, t, op.contactId)) {
+                    is ApiResult.Ok -> {
+                        idx.remove()
+                        changed = true
+                    }
+                    is ApiResult.Err -> {
+                        if (resDel.status == 401) {
+                            stoppingSignOut = true
+                            stopped = true
+                            break
+                        }
+                        if (resDel.network) {
+                            stopped = true
+                            break
+                        }
+                        idx.remove()
+                        changed = true
+                        notice = resDel.message
+                    }
+                }
+                continue
+            }
+            if (res == null) {
+                idx.remove()
+                changed = true
+                continue
+            }
+            when (res) {
+                is ApiResult.Ok -> {
+                    val saved = res.value.contact
+                    val tempId = op.contactId
+                    if (op.type == "create" && tempId != null) {
+                        // Map the temporary local id to the server id in queued ops and cached data.
+                        for (i in working.indices) {
+                            if (working[i].contactId == tempId) working[i] = working[i].copy(contactId = saved.id)
+                        }
+                        contacts = contacts.map { if (it.id == tempId) summaryFromInput(saved.id, op.input!!).copy(hasPhoto = saved.hasPhoto, photoUpdatedAt = saved.photoUpdatedAt) else it }
+                        if (detail?.id == tempId) detail = saved
+                    } else if (op.type == "update" && saved.id == detail?.id) {
+                        detail = saved
+                    }
+                    idx.remove()
+                    changed = true
+                }
+                is ApiResult.Err -> {
+                    if (res.status == 401) {
+                        stoppingSignOut = true
+                        stopped = true
+                        break
+                    }
+                    if (res.network) {
+                        stopped = true
+                        break
+                    }
+                    idx.remove()
+                    changed = true
+                    notice = res.message
+                }
+            }
+        }
+        pendingOps.clear()
+        pendingOps.addAll(working)
+        persistQueue()
+        if (changed) saveCache()
+        flushing = false
+        if (stoppingSignOut) signOutLocal()
+        if (changed && !stopped) notice = "Synced offline changes."
+        return changed
+    }
+
+    private var stoppingSignOut = false
 
     fun openSettings() {
         settingsOpen = true
@@ -755,6 +1082,6 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     companion object {
         const val DEFAULT_ORIGIN = "https://contacts.xeroneon.dev"
-        const val APP_VERSION = "1.3.0"
+        const val APP_VERSION = "1.4.0"
     }
 }

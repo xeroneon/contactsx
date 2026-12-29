@@ -41,7 +41,13 @@ export const SCHEMA_SQL: string[] = [
     notes TEXT NOT NULL DEFAULT '',
     birthday TEXT NOT NULL DEFAULT '',
     anniversary TEXT NOT NULL DEFAULT '',
+    gender TEXT NOT NULL DEFAULT '',
+    phonetic_given_name TEXT NOT NULL DEFAULT '',
+    phonetic_middle_name TEXT NOT NULL DEFAULT '',
+    phonetic_family_name TEXT NOT NULL DEFAULT '',
     starred INTEGER NOT NULL DEFAULT 0,
+    use_count INTEGER NOT NULL DEFAULT 0,
+    last_used_at INTEGER,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER
@@ -94,11 +100,20 @@ export const SCHEMA_SQL: string[] = [
     sort INTEGER NOT NULL DEFAULT 0
   )`,
   `CREATE INDEX IF NOT EXISTS idx_contact_relations_contact ON contact_relations(contact_id)`,
+  `CREATE TABLE IF NOT EXISTS contact_dates (
+    id TEXT PRIMARY KEY,
+    contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    label TEXT NOT NULL DEFAULT 'date',
+    value TEXT NOT NULL,
+    sort INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_contact_dates_contact ON contact_dates(contact_id)`,
   `CREATE TABLE IF NOT EXISTS labels (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
     color TEXT NOT NULL DEFAULT '#14b8a6',
+    shared INTEGER NOT NULL DEFAULT 0,
     sort INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
     UNIQUE(user_id, name)
@@ -127,6 +142,16 @@ export const SCHEMA_SQL: string[] = [
     revoked_at INTEGER
   )`,
   `CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id)`,
+  `CREATE TABLE IF NOT EXISTS contact_events (
+    id TEXT PRIMARY KEY,
+    owner_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    contact_id TEXT NOT NULL,
+    actor_user_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_contact_events_contact ON contact_events(owner_user_id, contact_id, created_at)`,
   `CREATE VIRTUAL TABLE IF NOT EXISTS contacts_fts USING fts5(
     contact_id UNINDEXED,
     display_name,
