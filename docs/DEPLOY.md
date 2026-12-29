@@ -15,7 +15,33 @@
   `CONTACTSX_DATA_DIR=/data`, `CONTACTSX_HOST=0.0.0.0`, `CONTACTSX_PORT=3311`,
   `CONTACTSX_PUBLIC_URL=https://contacts.xeroneon.dev`,
   `CONTACTSX_ALLOW_SIGNUP=false`, `CONTACTSX_SESSION_TTL_DAYS=30`,
-  `CONTACTSX_LOG_LEVEL=info`.
+  `CONTACTSX_LOG_LEVEL=info`. Optional auth rate-limit knobs:
+  `CONTACTSX_RATELIMIT_LOGIN_MAX` (default 10 / 15 min / account),
+  `CONTACTSX_RATELIMIT_SIGNUP_MAX` (10 / hour / IP),
+  `CONTACTSX_RATELIMIT_PASSWORD_MAX` (5 / 15 min / account).
+- **Routing:** `docker/proxy.mjs` sends `/api/*`, `/carddav*` and
+  `/.well-known/carddav` to the API (:3311); everything else to the web SSR
+  (:3317). CardDAV/CSP headers are skipped for those API paths.
+- **CardDAV:** live at `https://contacts.xeroneon.dev/carddav/` (Basic auth:
+  account email + password or a device token as the password). Verified through
+  Cloudflare with curl: OPTIONS, `/.well-known/carddav` 301, PROPFIND root →
+  principal → addressbook home → default collection (depth 1 returned 192
+  `.vcf`), REPORT addressbook-query/multiget, PUT 201/204, GET, DELETE 204.
+- **Calendar feed:** `GET /api/v1/feed/calendar.ics?token=feed_…` (private
+  capability URL, rotate via `POST /api/v1/calendar-feed/rotate`; web Settings
+  and Android Settings show/copy it). Returns yearly all-day VEVENTs with a
+  one-day VALARM.
+- **Trash:** delete is a soft delete (`contacts.deleted_at`, additive
+  migration); trash auto-purges after 30 days at API boot. Web sidebar Trash +
+  Undo toast; Android v1.1 Settings → Trash.
+- **Backups (M3.1):** `~/homelab/backup/offsite_backup.sh` has a
+  `contactsx-data` stage after `mailx-data`: inside the container it runs
+  better-sqlite3 `.backup()` to `/data/contactsx-backup.sqlite`, tars only that
+  file and streams it to restic as `contactsx-data.tar` (tag
+  `contactsx-data`). `check_backup_freshness.sh` alerts if no contactsx-data
+  snapshot in 48h. Restore drill (2026-12-28, snapshot `15a91600`):
+  `restic dump <id> contactsx-data.tar | tar -x` → `PRAGMA integrity_check` ok,
+  192 contacts / 48 photos / 2 labels / 1 user / 192 FTS rows.
 - **Tunnel:** consolidated `xeroneon-apps` ingress
   `contacts.xeroneon.dev → http://192.168.1.108:3310` + proxied CNAME
   `contacts → 52b80214-ce5d-498e-b877-f74cd46c2f3d.cfargotunnel.com`; restart
