@@ -7,6 +7,16 @@ release when the app changes.
 
 Status: **planned** · **in progress** · **done**.
 
+**Entire design = MailX Paper Signal (web + Android + icon, 2026-12-29).**
+Web switched from dark Switchboard to Paper Signal: new
+`apps/web/src/styles/paper-signal.css` (ink directory slab on paper+lime wedge,
+ink chamfered sidebar pill, paper reader detail sheet, frosted glass modals and
+auth, Anton/Archivo/Plex Mono, ink/lime buttons) with `theme-color`/manifest
+`#f0efe8`, SW v3; live image `contactsx:egghead20261229-0722`. Android was
+already Paper Signal in v1.7.0 (`9fdf456`); icon generator/LogoMark/web PWA
+icons all Paper Signal Contact Card. Docs `DESIGN.md`/`LOGO.md` rewritten;
+screenshots `docs/screenshots/paper-signal/web-*.png` + Android set.
+
 **Android Paper Signal theme — same as MailX (2026-12-29).** Android
 **v1.7.0** (`android-v1.7.0`, release id 237, `contactsx-native-v1.7.0.apk`
 8,585,578 B, SHA-256

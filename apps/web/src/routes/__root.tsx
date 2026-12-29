@@ -3,24 +3,24 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useEffect, type ReactNode } from 'react'
 import tokensCss from '@contactsx/ui/tokens.css?url'
 import appCss from '~/styles/app.css?url'
-import switchboardCss from '~/styles/switchboard.css?url'
+import paperSignalCss from '~/styles/paper-signal.css?url'
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-      { name: 'theme-color', content: '#05110f' },
+      { name: 'theme-color', content: '#f0efe8' },
       { title: 'ContactsX' },
       { name: 'description', content: 'Your own contacts.' },
       { name: 'apple-mobile-web-app-capable', content: 'yes' },
       { name: 'apple-mobile-web-app-title', content: 'ContactsX' },
-      { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
+      { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
     ],
     links: [
       { rel: 'stylesheet', href: tokensCss },
       { rel: 'stylesheet', href: appCss },
-      { rel: 'stylesheet', href: switchboardCss },
+      { rel: 'stylesheet', href: paperSignalCss },
       { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
       { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },
       { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/favicon-16x16.png' },

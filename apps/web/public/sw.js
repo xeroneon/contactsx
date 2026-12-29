@@ -2,8 +2,8 @@
  * ContactsX offline shell + last-seen contact list cache.
  * Network-first everywhere; cached fallback when the box/tunnel is unreachable.
  */
-const SHELL_CACHE = 'contactsx-shell-v2'
-const RUNTIME_CACHE = 'contactsx-runtime-v2'
+const SHELL_CACHE = 'contactsx-shell-v3'
+const RUNTIME_CACHE = 'contactsx-runtime-v3'
 const APP_SHELL = ['/']
 
 self.addEventListener('install', (event) => {

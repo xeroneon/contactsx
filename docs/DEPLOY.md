@@ -77,6 +77,27 @@
   token `MailX` exists (`tok_842555129576934116a66213`); token value in
   `~/.hermes/secrets/mailx-contactsx.json` (0600) and MailX env. Live browser
   verified Custom CSV preview (2 rows) and API tokens list.
+- **Web Paper Signal parity (2026-12-29, web image `contactsx:egghead20261229-0722`, commits `9fdf456` + web paper commit):**
+  Replaced `apps/web/src/styles/switchboard.css` with
+  `apps/web/src/styles/paper-signal.css` and wired it in `__root.tsx`
+  (`theme-color` `#f0efe8`, status bar `default`), manifest colours
+  `#f0efe8`, SW caches `contactsx-shell-v3`/`contactsx-runtime-v3`. Web now
+  matches MailX Paper Signal: paper `#f0efe8` canvas + fixed lime wedge +
+  grain, transparent sidebar with ink chamfered active pill (lime edge),
+  frosted paper topbar with ink underline search, Anton page heading, carbon
+  ink directory slab (3px lime top rule, cut top-right) with selected row
+  flipping to paper/ink/lime offset shadow, paper reader detail sheet with
+  punched-hole gutter + lime label chips, frosted glass 22px modals (blur
+  22px, opaque-enough paper gradient so dark slab doesn't bleed through),
+  frosted paper auth card with ink/lime primary button, select arrows fixed
+  (`background-size: 5px 5px`, do not use `background` shorthand after
+  images), row transitions removed so selected state is instantly legible
+  for screenshots. Live checks 1440×900 + 390×844: no horizontal overflow,
+  selected row `rgb(240,239,232)`/ink, modals frosted 680×810 with 22px
+  radius, editor/settings selects fixed, Gemini review 9.5/10 list, 8/10
+  detail, 9.5/10 editor, 9/10 settings, 9/10 auth. QA owner session cleaned.
+  Screenshots `docs/screenshots/paper-signal/web-*.png`.
+
 - **Android Paper Signal theme (MailX parity, v1.7.0, 2026-12-29, commit `9fdf456`):**
   Replaced the dark Switchboard Android palette with MailX's exact Paper
   Signal system: `Tokens.kt` paper `#F2F0E8` / sheet `#FBFAF4` / dim `#E6E3D7`

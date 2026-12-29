@@ -1,59 +1,84 @@
-# ContactsX — Graphic Realism design exploration
+# ContactsX — Paper Signal design (shared with MailX)
 
-Same process as the MailX Graphic Realism/Paper Signal work: decode the material cues, build three distinct HTML mockups in real app context, screenshot at 1440×900, vision-review and refine until ≥9, then implement the chosen direction across web, Android and icon. Web stays on the chosen dark **Switchboard** direction; **Android uses MailX's Paper Signal theme** (v1.7.0) per the user's request so it looks like MailX.
+ContactsX uses **Paper Signal**, the same Graphic Realism language as MailX,
+across the web app, the native Android app and the brand mark: warm paper,
+carbon ink, acid lime, Archivo / Anton / IBM Plex Mono, die-cut slabs, frosted
+paper modals, hard ink borders and offset lime shadows.
 
-## Concept round
+The original concept round explored three mockups (`01-switchboard`,
+`02-index-card`, `03-blueprint-grid`; sources in
+`~/.t3/scratch/contactsx-graphic-realism/`). Switchboard shipped first, then
+the user asked for the entire ContactsX design to match MailX — **web, Android
+and icon are now Paper Signal**.
 
-| Mockup | Direction | Palette | Score (Gemini 3 Flash → Claude Sonnet 4.5) | Decision |
-|---|---|---|---|---|
-| `01-switchboard` | **Switchboard** — dark teal control-room enamel, cream index cards with punched holes and hard offset shadows, mint/amber signal lamps, mono technical marks, barcode file box | field `#05110f`, rail `#071a17`, card `#ede6d2`, mint `#5cf2d6`, amber `#ffb020`, coral `#ff6a4a` | v1 6.5 → v2 8.2 / 7.5 → v3 8.8 / 8.7 → final 9.3 / 9.2 | **Chosen / implemented** |
-| `02-index-card` | Light card catalog: card-stock paper, deep teal rail, orange die-cut stamp | paper `#e9e3d4`, teal `#0b3b36`, orange `#ff6b35` | 7.2 | kept as alternate |
-| `03-blueprint-grid` | Teal-on-grid drafting sheet with millimetre grid and ledger rows | canvas `#deddd2`, ink `#0a1917`, teal `#00a88f` | 7.2 | kept as alternate |
+## Tokens
 
-Each folder holds a standalone interactive `index.html` (search `/`, filters, contact selection, star toggle, New contact modal, save state) with local Archivo / Anton / IBM Plex Mono woff2 files. Screenshots are in `shots/` (`01-switchboard-v1/v2/v3/final.png`, `02-index-card.png`, `03-blueprint-grid.png`).
+- **Paper:** `#F0EFE8`; sheet `#FBFAF4`; dim `#E4E3DA`.
+- **Ink:** `#0A0B09` (text/accent/primary buttons); muted `rgba(10,11,9,.72)`,
+  subtle `rgba(10,11,9,.56)`.
+- **Acid lime:** `#C8FF14` — wedge, selection shadow, label chips, primary
+  button text, seal sticker; deep `#B4EC00`.
+- **Danger:** `#B93A12` / soft `rgba(255,90,31,.14)`.
+- **Type:** Archivo 100–900 for UI/display (wordmark, headings), Anton for big
+  page/card display titles, IBM Plex Mono 400/500/600 for uppercase labels,
+  metadata, counts and buttons.
+- **Geometry:** sharp 0-radius inputs/cards, chamfered cuts (top-right +
+  bottom-left for cards/sheets, bottom-right for pills/buttons), hard offset
+  shadows in ink or lime.
+- **Canvas:** fixed acid-lime diagonal wedge (`body::before`) behind the app,
+  plus a multiply noise grain overlay.
 
-## Why Switchboard
+## Web (`apps/web/src/styles/paper-signal.css`)
 
-Contacts are about people and the wires between them: phone numbers, addresses, family, ICE. A dark switchboard/enamel desk with a physical cream index card sitting on top is tactile and unmistakably ContactsX, and it is the dark sibling to MailX's warm-paper Paper Signal rather than a second paper app. It keeps the Graphic Realism family devices (Archivo 900 display, Anton numerals, Plex Mono technical metadata, grain overlay, chamfered clip paths, hard offset shadows, frosted modal glass, barcodes/registration marks) while giving ContactsX its own palette and material story.
+- **Shell:** transparent sidebar on the paper/lime canvas; active nav item is
+  an ink chamfered pill with a 4px lime edge; ink-bg/lime-text `New contact`
+  button.
+- **Topbar/heading:** frosted paper topbar with ink bottom rule and inline
+  monospace uppercase search (underline style); Anton page title; paper-hi
+  controls with ink borders and lime focus rings.
+- **Directory:** carbon-ink slab with 3px lime top rule and cut top-right
+  corner; unselected rows on ink with paper text and hairline rules; selected
+  row flips to paper with ink text, `translateX(-3px)` and a 4px lime offset
+  shadow (MailX inbox row behaviour). Avatars are lime cut-corner tiles with
+  ink initials.
+- **Detail sheet:** paper-hi MailX-reader sheet with cut top-right corner and
+  soft shadow; ink border bar; punched-hole left gutter; ink display name;
+  ink avatar with lime initials and lime offset shadow; lime label chips;
+  mono section headings; lime action tags; activity timeline; no nested cards.
+- **Auth:** frosted paper card over the paper+lime wedge — MailX auth layout:
+  Contact Card logo + ink `CONTACTSX` wordmark, mono tagline, ink/lime tabs,
+  uppercase mono field labels, ink primary button with lime text.
+- **Modals:** frosted paper glass (blur 22px, `rgba(251,250,244,.98→.95)`),
+  22px radius, white inner border, ink display titles, round close button,
+  small ink select arrows, scroll gutter so the scrollbar never overlays
+  fields.
+- **Service worker:** cache keys `contactsx-shell-v3` /
+  `contactsx-runtime-v3`; manifest `theme_color` / `background_color`
+  `#f0efe8`; `theme-color` meta `#f0efe8`.
+- **Screenshots:** `docs/screenshots/paper-signal/web-{auth,list,detail,editor,settings,mobile}.png`.
 
-## Android Paper Signal (MailX theme, v1.7.0)
+## Android (`apps/android/.../ui/theme/Tokens.kt`)
 
-Android ContactsX now shares MailX's Paper Signal theme instead of the dark
-Switchboard shell:
-- **Palette:** warm paper `#F2F0E8`, sheet `#FBFAF4`, dim `#E6E3D7`, carbon
-  ink `#0A0B09`, muted `#43463E`, subtle `#6E7168`, acid lime `#C8FF14`
-  (`#9AC400` deep), danger `#C92F1C`; fixed light theme, light system bars,
-  window colour `#FFF2F0E8`.
-- **Shapes:** `CtCut` / `CtCutSmall` = MailX chamfered cuts (top-right +
-  bottom-left, 14dp / 9dp); inputs/buttons/cards all use cut corners.
-- **Type:** Anton display (`CONTACTSX`, `CONTACTS`), Archivo UI, IBM Plex Mono
-  uppercase field labels + metadata.
-- **Login:** Paper Signal LogoMark + Anton wordmark, ink `FILE BOX / AUTH`
-  ticket, paper `SIGN IN / ACCESS` sheet, MailX-style uppercase mono fields,
-  ink-bg/lime-text `SIGN IN` button.
-- **Contact detail v2:** ink header with lime `CONTACT / CARD`, paper record
-  sheet with ink border + lime hard shadow, lime record sticker, lime seal
-  accents, `Email / Call / Share` quick actions (ink primary with lime label,
-  custom drawn glyphs), flat ruled sections with lime markers, `MAIL` /
-  `CALL` / `OPEN` lime chips, two-column Work/Details grids, paper Notes block,
-  Activity timeline from `GET /contacts/:id/events`.
-- **Contact list:** Anton `CONTACTS` top bar, cut-square SELECT/refresh/settings
-  buttons, ink rule, cut-corner search field, ink/lime filter pills, cut-corner
-  paper rows with lime selected state.
-- **Editor:** ink header with lime `EDIT / RECORD`, Close/Star/Save in
-  paper/lime on ink; paper sheet fields; ink/lime primary button.
-- **Icon:** Paper Signal Contact Card mark shared with MailX (paper plate,
-  lime wedge, ink chamfered slab, cream contact card + ink glyph, lime
-  plus-seal). Web favicons/PWA icons regenerated from the same source.
-  Screenshots: `docs/screenshots/paper-signal/{login,list,detail,editor}.png`.
+- Same Paper Signal tokens as MailX; `CtSwitchboard` and `CtCard` are both
+  light; `CtMint` aliases acid lime; `CtCut`/`CtCutSmall` use MailX chamfer
+  cuts; light system bars; window `#FFF2F0E8`.
+- **Login:** paper plate, LogoMark + Anton `CONTACTSX`, ink `FILE BOX / AUTH`
+  ticket, paper `SIGN IN / ACCESS` sheet, ink/lime `SIGN IN` button.
+- **List:** Anton `CONTACTS` header, cut-square SELECT/refresh/settings
+  controls, ink rule, cut search field, ink/lime filters, paper rows with lime
+  selected state.
+- **Contact view (v2):** ink header with lime `CONTACT / CARD`, paper record
+  sheet with ink border and lime hard shadow, punched-hole edge, lime record
+  sticker and seal accents, ink primary action with lime label and Canvas
+  glyphs, flat ruled sections, two-column grids, Notes block, Activity
+  timeline (`GET /contacts/:id/events`).
+- **Editor:** ink header with lime Close/Star/Save; paper sheet fields.
+- **Icon:** Paper Signal Contact Card — paper plate, lime wedge, ink chamfered
+  slab, cream contact card with ink glyph, lime plus seal — shared with
+  MailX's icon family; generated by `docs/icon-concepts/generate.py`.
+- **Screenshots:** `docs/screenshots/paper-signal/{login,list,detail,editor}.png`.
 
-## Shipped system — ContactsX Switchboard
+## Legacy note
 
-- **Base shell:** field `#05110f`, rail `#071a17`, panel `#081a17`, border `#21443d`, row `#0b211d`.
-- **Record cards:** cream `#ede6d2` / hi `#f8f3e5`, ink `#0b1614`, dim `#c8bda2`, punched-hole strip on the left, clipped bottom-right corner, hard shadow `8px 8px 0 #0b312b`, offset `4px 4px 0` on avatar/buttons.
-- **Signal:** mint `#5cf2d6` (active/primary), amber `#ffb020` (stars), coral `#ff6a4a` (destructive).
-- **Type:** Archivo 100–900 for UI + display, Anton for big numerals/counter, IBM Plex Mono 400/500/600 for serials, field labels, metadata and buttons.
-- **Material:** SVG fractal-noise grain overlay, 8px scanline rail texture, chamfered pressed buttons, glass modal backdrop (`blur(10px)`), barcode file-box meter, punched card edge, dotted audit timeline.
-- **Accessibility:** functional microtype raised to ≥9px in shipped CSS/Compose; contrast checked; focus rings mint; reduced-motion respected.
-
-Mockup sources: `/home/hermes/.t3/scratch/contactsx-graphic-realism/`.
+The earlier dark Switchboard look is retired from the UI; its mockups remain in
+`/home/hermes/.t3/scratch/contactsx-graphic-realism/` for reference.

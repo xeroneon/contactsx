@@ -8,7 +8,7 @@ native Android client.
 
 ## What it does
 
-- **Design:** web uses the dark **Switchboard** Graphic Realism look; the native Android app uses MailX's light **Paper Signal** theme (paper `#F2F0E8`, carbon ink, acid lime, cut corners, Anton/Archivo/Plex Mono) and the shared Paper Signal Contact Card icon (see [docs/DESIGN.md](docs/DESIGN.md) and [docs/LOGO.md](docs/LOGO.md))
+- **Design:** the entire app — web, native Android and icon — uses MailX's **Paper Signal** language: warm paper, carbon ink, acid lime, cut corners, Anton/Archivo/Plex Mono, frosted paper modals and the shared Paper Signal Contact Card icon (see [docs/DESIGN.md](docs/DESIGN.md) and [docs/LOGO.md](docs/LOGO.md))
 - Contact list grouped A–Z, squared initials avatars and uploaded photos
 - Full-text search across names, emails, phones, company and notes (SQLite FTS5)
 - Multiple emails, phones, addresses, websites and relations with labels and a primary flag
@@ -49,7 +49,7 @@ pnpm + Turborepo monorepo:
 See [docs/PLAN.md](docs/PLAN.md) for the M0–M2 build and parity table,
 [docs/ROADMAP.md](docs/ROADMAP.md) for M3+ (safety, CardDAV, ecosystem, sharing),
 [docs/DESIGN.md](docs/DESIGN.md) + [docs/LOGO.md](docs/LOGO.md) for the
-Switchboard design system and mark, [docs/DEPLOY.md](docs/DEPLOY.md) for the
+Paper Signal design system and mark, [docs/DEPLOY.md](docs/DEPLOY.md) for the
 live deployment and [docs/build-apk.md](docs/build-apk.md) for Android releases.
 
 ## Android
@@ -57,10 +57,12 @@ live deployment and [docs/build-apk.md](docs/build-apk.md) for Android releases.
 Native Kotlin/Compose app in `apps/android`. Signed releases are published to
 Forgejo `xeroneon/contactsx-releases` (Obtainium: source Forgejo,
 `https://git.xeroneon.dev/xeroneon/contactsx-releases`, regex `[.]apk`, version
-by tag name). v1.7.0 switches Android to MailX's Paper Signal theme (auth,
-list, contact view, editor, Paper Signal icon); v1.6.0 redesigns the Android contact view (single index card,
-mint Email/Call/Share quick actions, flat sections, activity timeline); v1.5.0
-is the Switchboard Graphic Realism redesign (web parity,
+by tag name). The whole app (web, Android, icon) now uses MailX's Paper Signal
+language — the earlier dark Switchboard look is retired (v1.5.0 was that
+initial design). v1.7.0 brought Paper Signal to Android (auth, list, contact
+view, editor, Paper Signal icon) and the web CSS; v1.6.0 redesigned the Android
+contact view (single index card, quick actions, flat sections, activity
+timeline). Earlier:
 new launcher icon, cream record cards, Archivo/Plex Mono); v1.4.1 added gender/
 phonetic/extra-date fields, shared read-only contacts, list Select bulk actions,
 cached offline contact open/edit with an offline edit queue, and emulator-smoke-tested

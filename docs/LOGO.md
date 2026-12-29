@@ -3,8 +3,7 @@
 ContactsX uses the **Paper Signal** icon family shared with MailX: a warm
 paper plate, an acid-lime diagonal wedge, a carbon-ink chamfered slab carrying
 a cream contact card with an ink contact glyph and a lime plus-seal sticker.
-It matches the Android Paper Signal UI (MailX theme) and the web favicon/PWA
-icons. One geometry source (`docs/icon-concepts/generate.py`, 108-unit
+It matches the Paper Signal UI on web and Android (the MailX theme). One geometry source (`docs/icon-concepts/generate.py`, 108-unit
 adaptive space) produces every asset so the web mark, favicons, PWA icons,
 launcher icon, monochrome icon, status-bar glyph and repo icon cannot drift.
 
@@ -51,5 +50,4 @@ launcher icon, monochrome icon, status-bar glyph and repo icon cannot drift.
 Paper Signal (same as MailX): paper `#F2F0E8`, sheet `#FBFAF4`, dim
 `#E6E3D7`, carbon ink `#0A0B09`, muted `#43463E`, subtle `#6E7168`, acid lime
 `#C8FF14` (deep `#9AC400`), danger `#C92F1C`. Type: Archivo, Anton, IBM Plex
-Mono. Web keeps the dark-switchboard styling but uses this mark; Android UI is
-fixed light Paper Signal.
+Mono. Both web and Android now use this Paper Signal mark and light Paper Signal UI.
