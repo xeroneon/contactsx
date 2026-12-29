@@ -1,6 +1,6 @@
 // Tiny same-origin splitter for the single-container deploy:
-//   /api/*  -> API (:3311)
-//   else    -> TanStack Start web SSR (:3317)
+//   /api/*, /carddav*, /.well-known/carddav -> API (:3311)
+//   else                                    -> TanStack Start web SSR (:3317)
 // Listens on :3310 (the port the Cloudflare tunnel ingress points at).
 import http from 'node:http'
 
@@ -31,7 +31,10 @@ function applySecurityHeaders(headers, pathname) {
   headers['referrer-policy'] = 'no-referrer'
   headers['permissions-policy'] = 'camera=(), microphone=(), geolocation=()'
   headers['strict-transport-security'] = 'max-age=31536000; includeSubDomains'
-  if (!pathname.startsWith('/api/')) headers['content-security-policy'] = CSP
+  const isApi = pathname === '/api' || pathname.startsWith('/api/') ||
+    pathname === '/carddav' || pathname.startsWith('/carddav/') ||
+    pathname === '/.well-known/carddav'
+  if (!isApi) headers['content-security-policy'] = CSP
 }
 
 function forward(clientReq, clientRes, target) {
@@ -74,7 +77,14 @@ function forward(clientReq, clientRes, target) {
 
 const server = http.createServer((req, res) => {
   const url = req.url ?? '/'
-  if (url.startsWith('/api/') || url === '/api') {
+  const pathname = url.split('?')[0]
+  const toApi =
+    pathname === '/api' ||
+    pathname.startsWith('/api/') ||
+    pathname === '/carddav' ||
+    pathname.startsWith('/carddav/') ||
+    pathname === '/.well-known/carddav'
+  if (toApi) {
     forward(req, res, api)
   } else {
     forward(req, res, web)
