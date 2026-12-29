@@ -77,6 +77,25 @@
   token `MailX` exists (`tok_842555129576934116a66213`); token value in
   `~/.hermes/secrets/mailx-contactsx.json` (0600) and MailX env. Live browser
   verified Custom CSV preview (2 rows) and API tokens list.
+- **Android contact view redesign (v1.6.0, 2026-12-29, commit `6a0e58e`):**
+  `ContactDetailScreen` rebuilt from nested section cards into a single cream
+  index card: punched-hole drawBehind edge, mint hard shadow (`matchParentSize`
+  offset box), card-header record serial + star/edit/delete (share moved to
+  quick actions), left-aligned hero (86dp avatar/name/role/labels), mint Email
+  / Call / Share vCard buttons (primary email/phone chosen, 46dp targets),
+  flat ruled `RecordSection` headings with square accent marker, `ActionRow`
+  with MAIL/CALL/OPEN chips, two-column `InfoGrid` for Work and Details,
+  Notes block, Activity timeline with dot/divider. Added Android
+  `ContactEventDto`/`ContactEventsData` + `ApiClient.getContactEvents`
+  (`GET /api/v1/contacts/:id/events`) and per-screen `LaunchedEffect` load.
+  Verified on Mac emulator AVD Medium_Phone_API_35 with rich QA contact
+  (2 emails/phones/address/url/relation/2 dates/notes/activity) and Claude
+  vision review 9/10; 0 app FATALs. Release **v1.6.0** id 235: asset
+  `contactsx-native-v1.6.0.apk` 8,586,254 B, SHA-256
+  `32493ef84e08d837d77d35362b19dc732e0740150731697296a74acfe457912f`,
+  versionCode 10600, cert unchanged, verified anonymously. QA user/data
+  cleaned (192 contacts, 0 trash, 2 labels, 1 user, 0 events, 2 sessions).
+
 - **Switchboard design redesign (2026-12-29, web image `contactsx:egghead20261228-2131`, commit `87e8e95`):**
   Graphic Realism design process: 3 interactive concept mockups (Switchboard /
   Index Card / Blueprint Grid) reviewed with Gemini 3 Flash + Claude Sonnet 4.5,

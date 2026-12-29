@@ -7,6 +7,15 @@ release when the app changes.
 
 Status: **planned** · **in progress** · **done**.
 
+**Contact view redesign (2026-12-29).** Android **v1.6.0** (`android-v1.6.0`,
+release id 235, `contactsx-native-v1.6.0.apk` 8,586,254 B, SHA-256
+`32493ef84e08d837d77d35362b19dc732e0740150731697296a74acfe457912f`, versionCode
+10600, commit `6a0e58e`): detail screen rebuilt as one index card with punched
+holes + mint hard shadow, card-header actions, left hero, mint Email/Call/Share
+quick actions, flat ruled sections, two-column Work/Details grids, Notes block,
+Activity timeline (`GET /contacts/:id/events` added to Android API client).
+Screenshots `docs/screenshots/switchboard/contact-detail-{mid,bottom}.png`.
+
 **Switchboard design redesign (2026-12-29).** Charted in `docs/DESIGN.md` +
 `docs/LOGO.md`: Graphic Realism concept rounds (Switchboard chosen 9.3/9.2 vs
 Index Card 7.2 and Blueprint Grid 7.2), then shipped across web (`switchboard.css`,

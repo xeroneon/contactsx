@@ -16,6 +16,18 @@ Each folder holds a standalone interactive `index.html` (search `/`, filters, co
 
 Contacts are about people and the wires between them: phone numbers, addresses, family, ICE. A dark switchboard/enamel desk with a physical cream index card sitting on top is tactile and unmistakably ContactsX, and it is the dark sibling to MailX's warm-paper Paper Signal rather than a second paper app. It keeps the Graphic Realism family devices (Archivo 900 display, Anton numerals, Plex Mono technical metadata, grain overlay, chamfered clip paths, hard offset shadows, frosted modal glass, barcodes/registration marks) while giving ContactsX its own palette and material story.
 
+## Contact detail v2 (Android v1.6.0)
+
+The Android contact view is now the index card itself rather than a stack of
+nested cards: card-header serial + star/edit/delete, left-aligned hero
+(86dp avatar, display name, role, label chips), a mint **Email / Call / Share**
+quick-action row, and flat ruled sections with square mint markers (Email,
+Phone with MAIL/CALL chips, two-column Work and Details grids, Address,
+Websites OPEN, Relations, Notes block, Activity timeline from
+`GET /contacts/:id/events`). Screenshots:
+`docs/screenshots/switchboard/contact-detail-mid.png` and
+`contact-detail-bottom.png`.
+
 ## Shipped system — ContactsX Switchboard
 
 - **Base shell:** field `#05110f`, rail `#071a17`, panel `#081a17`, border `#21443d`, row `#0b211d`.

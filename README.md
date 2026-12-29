@@ -57,7 +57,9 @@ live deployment and [docs/build-apk.md](docs/build-apk.md) for Android releases.
 Native Kotlin/Compose app in `apps/android`. Signed releases are published to
 Forgejo `xeroneon/contactsx-releases` (Obtainium: source Forgejo,
 `https://git.xeroneon.dev/xeroneon/contactsx-releases`, regex `[.]apk`, version
-by tag name). v1.5.0 is the Switchboard Graphic Realism redesign (web parity,
+by tag name). v1.6.0 redesigns the Android contact view (single index card,
+mint Email/Call/Share quick actions, flat sections, activity timeline); v1.5.0
+is the Switchboard Graphic Realism redesign (web parity,
 new launcher icon, cream record cards, Archivo/Plex Mono); v1.4.1 added gender/
 phonetic/extra-date fields, shared read-only contacts, list Select bulk actions,
 cached offline contact open/edit with an offline edit queue, and emulator-smoke-tested

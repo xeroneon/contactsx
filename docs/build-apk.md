@@ -6,18 +6,29 @@ minSdk 26, compile/target 36). Public APK channel: Forgejo
 `https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
 regex `[.]apk`, version by release tag name).
 
-Latest: **v1.5.0** (`android-v1.5.0`, Forgejo release id 234) — **Switchboard
+Latest: **v1.6.0** (`android-v1.6.0`, Forgejo release id 235) — **contact
+view redesign**: one cream index card with punched-hole edge + mint hard
+shadow, card-header star/edit/delete actions, left-aligned hero, mint
+Email/Call/Share quick actions, flat ruled sections (Email/Phone with MAIL/CALL
+chips, two-column Work/Details grids, Address, Websites OPEN, Relations, Notes
+block) and an Activity timeline loaded from `GET /contacts/:id/events` (new
+Android API client support). Asset `contactsx-native-v1.6.0.apk` **8,586,254
+bytes**, SHA-256
+`32493ef84e08d837d77d35362b19dc732e0740150731697296a74acfe457912f`,
+versionCode 10600, versionName 1.6.0, 13 JVM tests, same signing cert
+`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built from
+clean worktree at commit `6a0e58e`; verified anonymously (sha256 match, aapt2
+badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
+(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+
+Previous: **v1.5.0** (`android-v1.5.0`, Forgejo release id 234) — **Switchboard
 Graphic Realism redesign**: deep teal shell, cream record cards with
 punched-hole edge/cut bottom-right corner, mint signal + amber star, hard
 offset shadows, Archivo/Plex Mono fonts, fixed palette (Appearance picker
 removed), new Switchboard launcher/monochrome/status icon. Behavior unchanged
 from v1.4.1. Asset `contactsx-native-v1.5.0.apk` **8,569,870 bytes**, SHA-256
 `296956d87fc89e0c1928b96a2b83c783232459be3627e53380dab86f0424c62d`,
-versionCode 10500, versionName 1.5.0, 13 JVM tests, same signing cert
-`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built from
-clean worktree at commit `87e8e95`; verified anonymously (sha256 match, aapt2
-badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
-(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+versionCode 10500, versionName 1.5.0, 13 JVM tests. Built at `87e8e95`.
 
 Previous: **v1.4.1** (`android-v1.4.1`, Forgejo release id 231) — emulator-smoke
 fixes on top of v1.4.0: immediate list refresh after create/delete; full
