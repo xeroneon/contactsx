@@ -6,16 +6,26 @@ minSdk 26, compile/target 36). Public APK channel: Forgejo
 `https://git.xeroneon.dev/xeroneon/contactsx-releases` (source type Forgejo,
 regex `[.]apk`, version by release tag name).
 
-Latest: **v1.3.0** (`android-v1.3.0`, Forgejo release id 227) — adds Settings
+Latest: **v1.4.0** (`android-v1.4.0`, Forgejo release id 228) — adds gender,
+phonetic names and extra dates in the editor/detail; shared-label contacts
+read-only with "shared" marker; list Select mode with bulk add/remove label and
+move-to-trash; persistent offline edit queue (create/update/delete/star)
+replayed on reconnect with queued count in the top bar. Asset
+`contactsx-native-v1.4.0.apk` **8,062,802 bytes**, SHA-256
+`56555791634ecbb46135e4c0a83ebe716b7b367c9478e7953cfcfbd385c0f933`,
+versionCode 10400, versionName 1.4.0, 13 JVM tests, same signing cert
+`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built
+from clean worktree at commit `c8e154c`; verified anonymously (sha256 match,
+aapt2 badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
+(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+
+Previous: **v1.3.0** (`android-v1.3.0`, Forgejo release id 227) — adds Settings
 Import & export: vCard (.vcf) / Google CSV import via SAF file picker and
 full-book export as vCard/Google CSV via CreateDocument. Asset
 `contactsx-native-v1.3.0.apk` **8,030,030 bytes**, SHA-256
 `6dabdebe38dbb9dc747b1fd953863e17d0a37f03937eb31f2c4fb6d035c5b8a9`,
-versionCode 10300, versionName 1.3.0, 12 JVM tests, same signing cert
-`66948af316b59ee99c06288070975e6b67e12465a21e725747ae2ff2cbcf3ddf`. Built
-from clean worktree at commit `c9142fd`; verified anonymously (sha256 match,
-aapt2 badging, apksigner cert). Registry: `xeroneon/contactsx-releases`
-(Obtainium: Forgejo source, regex `[.]apk`, version by tag name).
+versionCode 10300, versionName 1.3.0, 12 JVM tests, same signing cert.
+Built from clean worktree at commit `c9142fd`; verified anonymously.
 
 Previous: **v1.2.0** (`android-v1.2.0`, Forgejo release id 225) — adds Settings
 Devices & sessions (revoke one / sign out other devices), change password,

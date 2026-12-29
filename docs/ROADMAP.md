@@ -36,7 +36,9 @@ mapped CSV import (`format: csv_mapped`, `mapping`) with
 MailX `f1c8952` (server 2.4.1) now merges ContactsX contacts into compose
 autocomplete and has "Add to ContactsX" in the reader, configured via
 `MAILX_CONTACTSX_URL`/`MAILX_CONTACTSX_TOKEN` (write token). Verified live
-end-to-end. Remaining is Phase 3 (`PLAN-REMAINING.md`).
+end-to-end. Phase 3 is also complete (fields, audit trail, shared labels, admin
+user management, usage counts; Android v1.4.0 bulk/offline queue; MailX usage
+ranking). Remaining is Phase 4 polish & hardening (`PLAN-REMAINING.md`).
 
 ## Milestone overview
 

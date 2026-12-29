@@ -7,6 +7,42 @@ release when the app changes.
 
 Status: **planned** · **in progress** · **done**.
 
+**Phase 3 complete (2026-12-29).** ContactsX image `contactsx:egghead20261228-1924`
+(commit `c8e154c`) adds:
+- Contact fields: `gender`, `phonetic_given_name/middle/family_name`, `dates`
+  table (label + value, arbitrary extra dates) with vCard (`X-PHONETIC-*`,
+  `GENDER`, `X-DATE`), Google CSV (`Gender`, `Phonetic * Name`, custom dates),
+  CardDAV and web/Android editors/detail display.
+- Audit trail `contact_events` written on create/update/delete/merge/purge with
+  field-level summaries; `GET /api/v1/contacts/:id/events`; web detail Activity
+  section (owner only).
+- Shared family address book: `labels.visible` (`private|shared`); contacts
+  labelled with a shared label are readable by other users (`shared: true` in
+  labels list, `sharedBy` on contact/list, read-only, no edit/delete/events;
+  share all contacts via label `shared: true` PATCH/POST); isolation tests.
+- Admin user management: `GET/POST /api/v1/admin/users`,
+  `PATCH /api/v1/admin/users/:id` (role, reset password), revoke sessions;
+  web Settings ADMIN — USERS section; non-admin 403.
+- Usage counter `contacts.use_count` + `POST /api/v1/contacts/touch` (by email),
+  `useCount` in list/detail.
+- Android **v1.4.0** (`android-v1.4.0`, release id 228,
+  `contactsx-native-v1.4.0.apk` 8,062,802 B, SHA-256
+  `56555791634ecbb46135e4c0a83ebe716b7b367c9478e7953cfcfbd385c0f933`,
+  versionCode 10400, 13 JVM tests, cert `66948af3…cf3ddf`, verified anonymously)
+  adds fields/dates editing, shared read-only contacts, list Select bulk
+  actions (label/unlabel/delete) and persistent offline edit queue replaying
+  create/update/delete/star edits in order.
+- MailX commit `efb6327` (image `mailx:egghead20261228-1926`) ranks ContactsX
+  autocomplete by `useCount`, merges usage counts, and records picked
+  recipients through `POST /api/v1/contacts/used`.
+Live verified: QA second user saw shared contact with `sharedBy` but not
+private; PUT/events on shared 404; non-admin admin 403; fields + dates
+round-trip; events `created` + `updated`; `/contacts/touch` updated 1 then
+MailX used incremented useCount 2 and `/contacts` count 2; browser Settings
+showed ADMIN — USERS, label edit Shared checkbox, detail ACTIVITY, editor
+gender/phonetic/OTHER DATES fields. QA data cleaned (contacts 192, trash 0,
+labels 2, users 1, tokens 1, events 0, sessions browser + Pixel).
+
 **Phase 2 complete (2026-12-29).** ContactsX image `contactsx:egghead20261228-1824`
 (commit `c9142fd`) adds scoped API tokens (`cxs_`, read/write, `/api/v1/tokens`),
 idempotent `POST /api/v1/contacts/quick`, mapped CSV import (`csv_mapped`)
@@ -58,7 +94,7 @@ reload served 192 contacts from the service-worker cache.
 | 2.4 | Android: import/export (share out `.vcf` already; import file via SAF) | android | pick `.vcf`/Google CSV → existing `/import` endpoint; errors surfaced; tests |
 | 2.5 | Import column-mapping UI + CSV diff preview | web/api | map arbitrary CSV headers to fields; dry-run preview counts before commit |
 
-## Phase 3 — Sharing, multi-user, remaining fields (next)
+## Phase 3 — Sharing, multi-user, remaining fields (done)
 
 | # | Item | Where | Acceptance |
 |---|---|---|---|
@@ -69,7 +105,7 @@ reload served 192 contacts from the service-worker cache.
 | 3.5 | Android: bulk actions, label color/rename parity, PWA-style offline queue for edits | android | feature parity + tests |
 | 3.6 | M7 remainder: frequently-contacted ranking for MailX autocomplete | api/mailx | usage counter (events table) biases search order; test |
 
-## Phase 4 — Polish & hardening
+## Phase 4 — Polish & hardening (next)
 
 - Multi-device conflict handling (updatedAt / If-Match for API edits), CardDAV + web concurrency check.
 - Emergency Kit / recovery doc, key rotation for tokens, dependency audit.

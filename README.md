@@ -12,7 +12,10 @@ native Android client.
 - Full-text search across names, emails, phones, company and notes (SQLite FTS5)
 - Multiple emails, phones, addresses, websites and relations with labels and a primary flag
 - Labels / groups with colors and per-label counts, favorites (starred)
-- Birthdays, anniversaries, nicknames, company / job title / department, notes
+- Birthdays, anniversaries, arbitrary extra dates, gender, phonetic names,
+  nicknames, company / job title / department, notes
+- Shared family address book (labels `private`/`shared`; shared contacts read-only),
+  admin user management, per-contact audit trail (activity), usage counts
 - Merge duplicates (email, phone or name matches)
 - Trash with 30-day retention: delete → Undo, restore, delete forever, empty trash
 - Import and export Google Contacts CSV and vCard (.vcf); `scripts/google-people-export.py`
@@ -52,8 +55,9 @@ See [docs/PLAN.md](docs/PLAN.md) for the M0–M2 build and parity table,
 Native Kotlin/Compose app in `apps/android`. Signed releases are published to
 Forgejo `xeroneon/contactsx-releases` (Obtainium: source Forgejo,
 `https://git.xeroneon.dev/xeroneon/contactsx-releases`, regex `[.]apk`, version
-by tag name). v1.3 adds vCard/Google CSV import and vCard/CSV export via the
-system file picker; v1.2 added Settings devices/sessions + revoke, change
+by tag name). v1.4 adds gender/phonetic/extra-date fields, shared read-only
+contacts, list Select bulk actions, and an offline edit queue; v1.3 added
+vCard/Google CSV import and export; v1.2 added Settings devices/sessions + revoke, change
 password, primary selection, merge duplicates, Android share-sheet capture,
 label rename/color, Trash, photos, full field editing and calendar feed URL.
 See [docs/build-apk.md](docs/build-apk.md) and the

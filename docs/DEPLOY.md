@@ -77,6 +77,26 @@
   token `MailX` exists (`tok_842555129576934116a66213`); token value in
   `~/.hermes/secrets/mailx-contactsx.json` (0600) and MailX env. Live browser
   verified Custom CSV preview (2 rows) and API tokens list.
+- **Phase 3 (2026-12-29, image `contactsx:egghead20261228-1924`, commit `c8e154c`):**
+  adds contact fields (`gender`, phonetic names, extra `dates`), `contact_events`
+  audit trail (`GET /api/v1/contacts/:id/events`), shared labels (`visible:
+  private|shared`; other users read shared-label contacts with `sharedBy`,
+  read-only), admin user endpoints (`/api/v1/admin/users`, PATCH role/reset
+  password, revoke sessions), usage counter `use_count` + `POST
+  /api/v1/contacts/touch`. Web Settings has ADMIN — USERS; label edit has
+  Shared checkbox; detail has ACTIVITY; editor has gender/phonetic/OTHER DATES.
+  Live verified with a temporary QA user (shared read, isolation, admin 403,
+  fields/dates, events, touch count) + browser smoke; QA cleaned (192 contacts,
+  0 trash, 2 labels, 1 user, 1 token, 0 events, sessions browser + Pixel).
+  MailX commit `efb6327` (image `mailx:egghead20261228-1926`) uses usage counts
+  and `POST /api/v1/contacts/used`; live check incremented useCount to 2 and
+  MailX autocomplete count to 2.
+- **Android v1.4.0 (2026-12-29):** release `android-v1.4.0` (id 228), asset
+  `contactsx-native-v1.4.0.apk` 8,062,802 B, SHA-256
+  `56555791634ecbb46135e4c0a83ebe716b7b367c9478e7953cfcfbd385c0f933`,
+  versionCode 10400, 13 JVM tests. Adds fields/dates editing, shared read-only
+  contacts, bulk select/label/delete, offline edit queue with top-bar queued
+  count.
 - **Android v1.3.0 (2026-12-29):** release `android-v1.3.0` (id 227), asset
   `contactsx-native-v1.3.0.apk` 8,030,030 B, SHA-256
   `6dabdebe38dbb9dc747b1fd953863e17d0a37f03937eb31f2c4fb6d035c5b8a9`,
