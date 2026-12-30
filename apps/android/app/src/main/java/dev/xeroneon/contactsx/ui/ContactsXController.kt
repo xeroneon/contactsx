@@ -107,6 +107,7 @@ class ContactsXController(private val app: ContactsXApplication) {
     var settingsOpen by mutableStateOf(false)
         private set
     var themeMode by mutableStateOf(prefs.themeMode())
+    var dynamicAccent by mutableStateOf(prefs.dynamicAccent())
         private set
     var loginBusy by mutableStateOf(false)
         private set
@@ -1220,6 +1221,11 @@ class ContactsXController(private val app: ContactsXApplication) {
     fun setTheme(mode: String) {
         themeMode = mode
         prefs.saveThemeMode(mode)
+    }
+
+    fun updateDynamicAccent(enabled: Boolean) {
+        dynamicAccent = enabled
+        prefs.saveDynamicAccent(enabled)
     }
 
     fun dismissNotice() {

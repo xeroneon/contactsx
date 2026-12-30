@@ -3,6 +3,7 @@ package dev.xeroneon.contactsx.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -216,6 +217,36 @@ fun SettingsScreen(controller: ContactsXController) {
                             fontSize = 12.5.sp,
                         )
                         Text(controller.origin, color = colors.textSubtle, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                SettingsCard("Appearance") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(colors.surfaceRaised)
+                            .clickable { controller.updateDynamicAccent(!controller.dynamicAccent) }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Material You accent", color = colors.text, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Use your wallpaper colour for the lime accent; paper and ink stay Paper Signal.",
+                                color = colors.textMuted,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (controller.dynamicAccent) "On" else "Off",
+                            color = colors.accentStrong,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
             }

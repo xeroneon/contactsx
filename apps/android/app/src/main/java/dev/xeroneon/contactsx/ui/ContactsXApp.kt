@@ -42,7 +42,7 @@ fun ContactsXApp(app: ContactsXApplication) {
         }
     }
 
-    ContactsXTheme(controller.themeMode) {
+    ContactsXTheme(controller.themeMode, dynamicAccent = controller.dynamicAccent) {
         Surface(modifier = Modifier.fillMaxSize(), color = LocalCt.current.bg) {
             when (controller.bootState) {
                 BootState.Checking -> SplashScreen()
