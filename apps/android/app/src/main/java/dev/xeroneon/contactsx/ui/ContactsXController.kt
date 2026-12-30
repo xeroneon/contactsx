@@ -1242,6 +1242,6 @@ class ContactsXController(private val app: ContactsXApplication) {
 
     companion object {
         const val DEFAULT_ORIGIN = "https://contacts.xeroneon.dev"
-        const val APP_VERSION = "1.8.0"
+        const val APP_VERSION = "1.9.0"
     }
 }
